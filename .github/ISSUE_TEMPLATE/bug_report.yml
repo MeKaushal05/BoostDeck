@@ -1,0 +1,46 @@
+name: Bug report
+description: Report a bug or unexpected behavior in BoostDeck
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please **do not** report security vulnerabilities here. Use a private GitHub Security Advisory instead (see `SECURITY.md`).
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear, concise description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open BoostDeck
+        2. Go to...
+        3. Click...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: Windows version, BoostDeck version or commit hash, Administrator or Standard user
+      placeholder: Windows 11 24H2, 0.1.0-dev, Standard user
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove any personal file paths or sensitive details before posting.
+      render: text

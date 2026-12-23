@@ -3,7 +3,31 @@
   "version": "0.1.0-dev",
   "description": "Free, open-source, gaming-only Windows 10/11 utility",
   "license": "MIT",
-  "author": "Kaushal",
+  "author": {
+    "name": "Kaushal",
+    "url": "https://github.com/MeKaushal05"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MeKaushal05/BoostDeck.git"
+  },
+  "homepage": "https://github.com/MeKaushal05/BoostDeck#readme",
+  "bugs": {
+    "url": "https://github.com/MeKaushal05/BoostDeck/issues"
+  },
+  "keywords": [
+    "windows",
+    "gaming",
+    "utility",
+    "electron",
+    "open-source",
+    "performance",
+    "startup-manager",
+    "cache-cleaner"
+  ],
+  "os": [
+    "win32"
+  ],
   "private": true,
   "main": "./out/main/index.js",
   "scripts": {

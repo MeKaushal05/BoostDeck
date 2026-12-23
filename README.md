@@ -4,27 +4,36 @@ A free, open-source, gaming-focused Windows 10/11 utility that lets you see what
 
 ## Screenshots
 
-<!-- Screenshots will be added here once live features are ready. -->
+![Boost screen in dark theme](docs/images/boost-dark.png)
+
+![Background Manager in dark theme](docs/images/background-dark.png)
+
+![Boost screen in light theme](docs/images/boost-light.png)
+
+_Current screenshots show static sample data in the UI preview._
 
 ## Features
 
-| Feature                      | What it does for you                                                                                                                                                                                 | Status         |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| Desktop app & navigation     | Frameless window, dark and light themes, `Ctrl+K` command palette, runtime info, and Administrator / Standard user indicator                                                                         | Available      |
-| Boost                        | Toggle power plan, Windows Game Mode, notification pause, ticked memory trim, and background rules with before/after RAM and app counts plus Restore                                                 | In development |
-| Background Manager           | Lists running apps, startup items (`StartupApproved`), and view-only Windows services so you control per-app rules while system, security, driver, anti-cheat, and active game processes stay locked | In development |
-| Safety core & privacy guard  | Change journal for undo, registry and power wrappers, safe command runner, and a code-level path denylist                                                                                            | Planned        |
-| Clean                        | Scans Windows, GPU shader (NVIDIA, AMD, Intel), and launcher caches with a full preview before anything is deleted                                                                                   | Planned        |
-| Game Library & High Priority | Detects games across Steam, Epic, Xbox app, EA App, Ubisoft Connect, Roblox, GOG Galaxy, and manual `.exe` entries, with per-game profiles and persistent `PerfOptions` priority                     | Planned        |
-| Game Fixer                   | Readable JSON troubleshooting recipes for shader caches, backed-up config resets, file verification, and runtime or firewall checks                                                                  | Planned        |
-| Tweaks                       | Reversible Windows gaming settings with risk labels and confirmation dialogs for medium- or high-risk changes                                                                                        | Planned        |
-| Diagnose                     | PC health check, live sensor sparklines, ping/jitter/loss checks, DNS flush, Winsock reset (with confirmation), and local-only active game connections                                               | Planned        |
-| Vault                        | Timestamped zip backups and overwrite-preview restores for game save and config folders you explicitly select                                                                                        | Planned        |
-| Game Storage                 | Disk usage inside installed game folders and uninstall handoff to each launcher                                                                                                                      | Planned        |
-| Arcade                       | Original local-only idle mini game                                                                                                                                                                   | Planned        |
-| Discover                     | Optional, off-by-default feed of new and upcoming games                                                                                                                                              | Planned        |
+| Feature                      | What it does for you                                                                                                                                                                                 | Status                   |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Desktop app & navigation     | Frameless window, dark and light themes, `Ctrl+K` command palette, runtime info, and Administrator / Standard user indicator                                                                         | Available                |
+| Boost                        | Toggle power plan, Windows Game Mode, notification pause, ticked memory trim, and background rules with before/after RAM and app counts plus Restore                                                 | UI preview (sample data) |
+| Background Manager           | Lists running apps, startup items (`StartupApproved`), and view-only Windows services so you control per-app rules while system, security, driver, anti-cheat, and active game processes stay locked | UI preview (sample data) |
+| Safety core & privacy guard  | Change journal for undo, registry and power wrappers, safe command runner, and a code-level path denylist                                                                                            | Planned                  |
+| Clean                        | Scans Windows, GPU shader (NVIDIA, AMD, Intel), and launcher caches with a full preview before anything is deleted                                                                                   | Planned                  |
+| Game Library & High Priority | Detects games across Steam, Epic, Xbox app, EA App, Ubisoft Connect, Roblox, GOG Galaxy, and manual `.exe` entries, with per-game profiles and persistent `PerfOptions` priority                     | Planned                  |
+| Game Fixer                   | Readable JSON troubleshooting recipes for shader caches, backed-up config resets, file verification, and runtime or firewall checks                                                                  | Planned                  |
+| Tweaks                       | Reversible Windows gaming settings with risk labels and confirmation dialogs for medium- or high-risk changes                                                                                        | Planned                  |
+| Diagnose                     | PC health check, live sensor sparklines, ping/jitter/loss checks, DNS flush, Winsock reset (with confirmation), and local-only active game connections                                               | Planned                  |
+| Vault                        | Timestamped zip backups and overwrite-preview restores for game save and config folders you explicitly select                                                                                        | Planned                  |
+| Game Storage                 | Disk usage inside installed game folders and uninstall handoff to each launcher                                                                                                                      | Planned                  |
+| Arcade                       | Original local-only idle mini game                                                                                                                                                                   | Planned                  |
+| Discover                     | Optional, off-by-default feed of new and upcoming games                                                                                                                                              | Planned                  |
 
-_Boost and Background Manager currently display static sample data while backend wiring is underway._
+_Key Windows terms used above:_
+
+- **StartupApproved:** The built-in Windows per-user setting Task Manager uses to turn startup apps off and back on reversibly, so changes appear in Task Manager too.
+- **IFEO PerfOptions:** A Windows registry setting (`Image File Execution Options\...\PerfOptions`) that tells Windows what CPU priority to give a game when it starts; BoostDeck writes only `CpuPriorityClass` and never any debugger entry.
 
 ## Download
 
