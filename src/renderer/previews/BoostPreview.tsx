@@ -163,7 +163,7 @@ export function BoostPreview({ initialState = 'idle' }: BoostPreviewProps) {
   return (
     <PageShell
       title="Boost"
-      subtitle="Session control using your checklist and saved background rules. Sample data until Phase 3."
+      subtitle="Session control using your checklist and saved background rules. Showing sample data."
       actions={
         IS_DEV_UI ? (
           <div

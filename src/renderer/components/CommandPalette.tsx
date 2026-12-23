@@ -44,7 +44,7 @@ export function CommandPalette({
       ['storage', 'Game Storage', 'disk size uninstall'],
       ['arcade', 'Arcade', 'mini game rig idle'],
       ['settings', 'Settings', 'version admin restore point theme'],
-      ['style-tile', 'Style Tile', 'design system palette typography icons'],
+      ['design-system', 'Design System', 'design system palette typography icons'],
     ];
     if (showDiscover) {
       navItems.splice(10, 0, ['discover', 'Discover', 'new upcoming games optional']);

@@ -80,7 +80,7 @@ async function waitFrames(win: BrowserWindow, ms = 250): Promise<void> {
 async function runGateACapture(outDir: string): Promise<void> {
   await mkdir(outDir, { recursive: true });
   const views = [
-    { id: 'style-tile', hash: '/preview/style-tile' },
+    { id: 'design-system', hash: '/preview/design-system' },
     { id: 'boost', hash: '/preview/boost' },
     { id: 'background', hash: '/preview/background' },
   ];
@@ -119,20 +119,20 @@ async function runGateACapture(outDir: string): Promise<void> {
     }
   }
 
-  // Capture Boost Active (dark + light) and Style Tile lower section at 1100x720.
+  // Capture Boost Active (dark + light) and Design System lower section at 1100x720.
   win.setContentSize(1100, 720);
   for (const theme of themes) {
     await navigateHash(`/preview/boost?theme=${theme}&state=active&capture=1`);
     const image = await win.webContents.capturePage();
     await writeFile(path.join(outDir, `boost-active_${theme}_1100x720.png`), image.toPNG());
   }
-  await navigateHash('/preview/style-tile?theme=dark&capture=1');
+  await navigateHash('/preview/design-system?theme=dark&capture=1');
   await win.webContents.executeJavaScript(
     "const m = document.querySelector('main'); if (m) m.scrollTop = m.scrollHeight;",
   );
   await waitFrames(win, 150);
   await writeFile(
-    path.join(outDir, 'style-tile-bottom_dark_1100x720.png'),
+    path.join(outDir, 'design-system-bottom_dark_1100x720.png'),
     (await win.webContents.capturePage()).toPNG(),
   );
 

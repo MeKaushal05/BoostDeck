@@ -12,7 +12,7 @@ interface SettingsPageProps {
   versionInfo: AppVersionInfo | null;
   elevation: ElevationStatus | null;
   onRefreshIpc: () => void;
-  onOpenStyleTile: () => void;
+  onOpenDesignSystem: () => void;
 }
 
 export function SettingsPage({
@@ -23,13 +23,13 @@ export function SettingsPage({
   versionInfo,
   elevation,
   onRefreshIpc,
-  onOpenStyleTile,
+  onOpenDesignSystem,
 }: SettingsPageProps) {
   return (
     <PageShell
       title="Settings"
       subtitle="Appearance, runtime info from the typed IPC bridge, and privacy commitments."
-      actions={IS_DEV_UI ? <Chip>Phase 0 shell</Chip> : undefined}
+      actions={IS_DEV_UI ? <Chip>Dev build</Chip> : undefined}
     >
       <div className="space-y-4">
         {/* Live typed IPC readout */}
@@ -130,7 +130,7 @@ export function SettingsPage({
                   Show Discover tab (optional)
                 </div>
                 <div className="text-[12px] text-[var(--muted)]">
-                  Off by default. Wired in Phase 7 as the only non-diagnostic network feature.
+                  Off by default. The only non-diagnostic network feature in BoostDeck.
                 </div>
               </div>
               <Toggle
@@ -150,9 +150,9 @@ export function SettingsPage({
                 size="sm"
                 variant="secondary"
                 leadingIcon={<Palette size={14} strokeWidth={1.5} />}
-                onClick={onOpenStyleTile}
+                onClick={onOpenDesignSystem}
               >
-                Open Style Tile
+                Open Design System
               </Button>
             </li>
           </ul>
@@ -166,13 +166,10 @@ export function SettingsPage({
           <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
             Personal folders (Documents, Desktop, Pictures, Videos, Music, Downloads), OneDrive and
             cloud-sync folders, browser profiles/caches/passwords, messaging and email data, game
-            process memory, and anti-cheat software. Enforced in code by{' '}
-            <span className="font-mono-num text-[var(--text)]">privacyGuard.ts</span> starting in
-            Phase 1.
+            process memory, and anti-cheat software. Enforced in code by a path denylist.
           </p>
           <p className="mt-2 text-[12px] text-[var(--muted)]">
-            Restore point creation, settings export/import, and minimize-to-tray arrive in Phases 1,
-            3, and 7.
+            Restore point creation, settings export/import, and minimize-to-tray are planned.
           </p>
         </section>
       </div>

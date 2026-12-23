@@ -19,4 +19,13 @@ coverage/
 *.lnk
 desktop.ini
 BoostDeck-repo.zip
+prompts/
+BoostDeck-Master-Prompt.txt
+MASTER_PROMPT.txt
+PHASES.md
+SPEC.md
+TESTING-CHECKLIST.md
+AGENTS.md
+CLAUDE.md
+GEMINI.md
 

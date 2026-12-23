@@ -1,110 +1,78 @@
 # BoostDeck
 
-A free, open-source, gaming-focused utility for Windows 10 and 11.
-
-> **Status:** In active development (Phase 1 of 8: safety core). No installer has been released yet.
-
-## Overview
-
-BoostDeck is a free, open-source, gaming-focused Windows 10/11 utility that lets players see what runs in the background and decide what stays on, what is slowed while they play, and what stays off.
-
-Every feature is free under the MIT license—no paid tier, no subscription, no account, no ads, no telemetry, and no bundled software. Scope is limited to gaming performance and maintenance; BoostDeck never accesses personal documents, browser profiles, messaging data, or game memory.
-
-## Features
-
-Only features wired to real code today are marked **Available**. Boost and Background Manager currently render static sample data for UI review until their backend phases land.
-
-| Feature                      | What it does                                                                                                                                                                       | Status    |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| Desktop shell & navigation   | Frameless window, custom title bar, dark and light themes, `Ctrl+K` command palette, typed IPC (`app.getVersion()`), and real Administrator / Standard user detection              | Available |
-| Safety core & privacy guard  | Command runner (`execFile` only), path denylist, registry/power wrappers, change journal, restore point helper                                                                     | Planned   |
-| Boost                        | One-button boost session (power plan, Game Mode, notifications, ticked memory trim, saved background rules) with before/after numbers, Restore, tray icon, and optional auto-boost | Planned   |
-| Background Manager           | Running process table with per-app rules, locked system/security/driver/anti-cheat rows, Startup apps via `StartupApproved`, and view-only Windows services                        | Planned   |
-| Clean                        | Allowlisted Windows, GPU shader (NVIDIA, AMD, Intel), and launcher cache cleanup with mandatory dry-run preview before deletion                                                    | Planned   |
-| Game Library & High Priority | Detects games from Steam, Epic, Xbox app, EA App, Ubisoft Connect, Roblox, GOG Galaxy, and manual `.exe` entries; per-game profiles and IFEO `PerfOptions` priority                | Planned   |
-| Game Fixer                   | Declarative JSON repair recipes (shader cache clear, backed-up config reset, file verification, runtime and firewall checks)                                                       | Planned   |
-| Tweaks                       | Journaled, reversible Windows gaming tweaks with risk chips and confirmation dialogs for medium/high-risk changes                                                                  | Planned   |
-| Diagnose                     | Gaming-focused PC health check, live sensor sparklines, ping/jitter/loss tests, DNS flush, Winsock reset (with confirm + reboot notice), and local-only active game connections    | Planned   |
-| Vault                        | Timestamped zip backups and overwrite-preview restores for game save/config folders explicitly picked by the user                                                                  | Planned   |
-| Game Storage                 | Disk size of installed game folders, last-played date where known, and uninstall handoff via launcher                                                                              | Planned   |
-| Arcade                       | Local-only original idle mini game                                                                                                                                                 | Planned   |
-| Discover                     | Optional, off-by-default new and upcoming games feed (the only non-diagnostic network feature)                                                                                     | Planned   |
-
-## Principles
-
-- **User control.** Nothing is closed, slowed, or disabled unless you choose it. Defaults leave every app alone. System, security, driver, anti-cheat, and active game/launcher processes are locked.
-- **Reversible changes.** Every tweak writes its previous value to a local journal before changing anything, and "Restore everything" reverts the journal. Explicitly labeled actions that cannot be undone automatically (such as Winsock reset) require a confirmation dialog and state that clearly.
-- **Privacy.** Personal folders, cloud-sync folders, browser profiles/caches/passwords, messaging apps, and email are blocked by a code-level denylist. All app state stays locally in `%APPDATA%/BoostDeck/`. See [`docs/PRIVACY-AND-TRUST.md`](docs/PRIVACY-AND-TRUST.md).
-- **Honest results.** BoostDeck measures free RAM, background app counts, and applied tweaks. Gains vary by system and are often small; the app does not promise FPS increases.
+A free, open-source, gaming-focused Windows 10/11 utility that lets you see what runs in the background and choose what stays on, what slows down while you play, and what stays off.
 
 ## Screenshots
 
-<!-- Screenshots will be added here once live features are wired up. -->
+<!-- Screenshots will be added here once live features are ready. -->
 
-## Tech stack
+## Features
 
-- **Desktop:** Electron, `electron-vite`, Vite, Node.js (TypeScript)
-- **UI:** React, TypeScript, Tailwind CSS, Zustand, React Router (hash routing), Lucide icons
-- **Fonts:** Bundled locally via `@fontsource` (Barlow Semi Condensed, IBM Plex Sans, JetBrains Mono) with zero CDN requests
-- **Quality:** Vitest, ESLint, Prettier
+| Feature                      | What it does for you                                                                                                                                                                                 | Status         |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Desktop app & navigation     | Frameless window, dark and light themes, `Ctrl+K` command palette, runtime info, and Administrator / Standard user indicator                                                                         | Available      |
+| Boost                        | Toggle power plan, Windows Game Mode, notification pause, ticked memory trim, and background rules with before/after RAM and app counts plus Restore                                                 | In development |
+| Background Manager           | Lists running apps, startup items (`StartupApproved`), and view-only Windows services so you control per-app rules while system, security, driver, anti-cheat, and active game processes stay locked | In development |
+| Safety core & privacy guard  | Change journal for undo, registry and power wrappers, safe command runner, and a code-level path denylist                                                                                            | Planned        |
+| Clean                        | Scans Windows, GPU shader (NVIDIA, AMD, Intel), and launcher caches with a full preview before anything is deleted                                                                                   | Planned        |
+| Game Library & High Priority | Detects games across Steam, Epic, Xbox app, EA App, Ubisoft Connect, Roblox, GOG Galaxy, and manual `.exe` entries, with per-game profiles and persistent `PerfOptions` priority                     | Planned        |
+| Game Fixer                   | Readable JSON troubleshooting recipes for shader caches, backed-up config resets, file verification, and runtime or firewall checks                                                                  | Planned        |
+| Tweaks                       | Reversible Windows gaming settings with risk labels and confirmation dialogs for medium- or high-risk changes                                                                                        | Planned        |
+| Diagnose                     | PC health check, live sensor sparklines, ping/jitter/loss checks, DNS flush, Winsock reset (with confirmation), and local-only active game connections                                               | Planned        |
+| Vault                        | Timestamped zip backups and overwrite-preview restores for game save and config folders you explicitly select                                                                                        | Planned        |
+| Game Storage                 | Disk usage inside installed game folders and uninstall handoff to each launcher                                                                                                                      | Planned        |
+| Arcade                       | Original local-only idle mini game                                                                                                                                                                   | Planned        |
+| Discover                     | Optional, off-by-default feed of new and upcoming games                                                                                                                                              | Planned        |
 
-## Getting started for developers
+_Boost and Background Manager currently display static sample data while backend wiring is underway._
 
-Requires **Node.js LTS** and **Git** on Windows 10 or 11. On Windows PowerShell setups where script execution policy blocks `npm.ps1`, use `npm.cmd`.
+## Download
 
-```powershell
-git clone https://github.com/MeKaushal05/BoostDeck.git
-cd BoostDeck
-npm.cmd install
-npm.cmd run dev
-```
+First release coming soon. When published, installers and SHA-256 checksums will appear on the [GitHub Releases page](https://github.com/MeKaushal05/BoostDeck/releases).
 
-Useful scripts:
+## System requirements
 
-```powershell
-npm.cmd run typecheck     # Type-check main, preload, tests, and renderer
-npm.cmd run lint          # Run ESLint
-npm.cmd run format:check  # Check Prettier formatting
-npm.cmd test              # Run Vitest unit tests
-npm.cmd run build         # Build production bundles into out/
-```
+- **OS:** Windows 10 or Windows 11 (64-bit)
+- **Privileges:** Administrator rights are required for Windows power plans, `HKLM` settings, and per-game priority keys (`PerfOptions`). If opened as a standard user, BoostDeck detects and displays `Standard user` instead of failing silently.
+- **No account, no subscription, no ads, no bundled extras.**
 
-## Project structure
+## How to install and uninstall
 
-```text
-BoostDeck/
-  src/
-    main/          Electron main process, IPC handlers, window setup, elevation check
-    preload/       Typed contextBridge API (contextIsolation: true, sandbox: true)
-    renderer/      React UI, design tokens, shared layout, pages, Zustand store
-    shared/        Shared IPC channel names and TypeScript DTOs
-  resources/       Static assets and future JSON manifests (apps, cleaners, fix recipes)
-  tests/           Vitest unit tests (IPC contract, elevation check, WCAG contrast)
-  docs/            Architecture, privacy/trust, roadmap, testing checklist
-  prompts/         Phase-by-phase build prompts
-  SPEC.md          Product specification and hard rules
-  CONTRIBUTING.md  Development workflow and contribution rules
-  SECURITY.md      Private vulnerability reporting and data boundaries
-```
+- **Install:** Download the Windows installer from the [Releases page](https://github.com/MeKaushal05/BoostDeck/releases) once available, verify its SHA-256 checksum against the release notes, and run the installer.
+- **Uninstall:** Remove BoostDeck through **Windows Settings → Apps → Installed apps**. The uninstaller will offer to restore journaled changes first.
 
-## Roadmap
+## Safety and privacy summary
 
-See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the eight-phase build plan and milestones (`v0.1`, `v0.5`, `v1.0`). Architecture diagrams are in [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) and the manual verification checklist is in [`docs/TESTING-AND-RISKS.md`](docs/TESTING-AND-RISKS.md).
+- **Personal files are off-limits:** BoostDeck never reads, lists, uploads, or deletes Documents, Desktop, Pictures, Videos, Music, Downloads, OneDrive or other cloud-sync folders, browser profiles/caches/passwords, messaging apps, or email. The only exception is **Vault**, which copies (never deletes) save or config folders you explicitly pick for a game.
+- **No game or anti-cheat interference:** Never injects into, hooks, attaches to, or reads memory of any game or anti-cheat process.
+- **No telemetry:** Settings, rules, profiles, and the change journal stay locally in `%APPDATA%/BoostDeck/`. Network features (update check, ping tests, optional Discover) are opt-in.
+- **No destructive scope creep:** Never runs registry "cleaning", driver updaters, Windows Defender/Update disablers, debloat scripts, or overclocking.
 
-## Contributing
+Read [`docs/PRIVACY-AND-TRUST.md`](docs/PRIVACY-AND-TRUST.md) and [`docs/TESTING-AND-RISKS.md`](docs/TESTING-AND-RISKS.md) for full details.
 
-Contributions are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`SPEC.md`](SPEC.md) before opening a pull request.
+## FAQ
 
-## Security
+**Why did Windows SmartScreen warn me when opening the installer?**
+Early releases will be unsigned, and apps that modify Windows settings commonly trigger SmartScreen warnings. Before running an unsigned release, download it only from the official [GitHub Releases page](https://github.com/MeKaushal05/BoostDeck/releases) and verify its SHA-256 hash matches the release notes (`Get-FileHash <installer.exe> -Algorithm SHA256`).
 
-Please report security issues privately rather than in public issues. See [`SECURITY.md`](SECURITY.md) and [`docs/PRIVACY-AND-TRUST.md`](docs/PRIVACY-AND-TRUST.md).
+**How do I undo changes BoostDeck makes?**
+Every reversible tweak writes its previous value to `%APPDATA%/BoostDeck/journal.json` before changing anything. Use **Restore everything** inside BoostDeck to revert the journal. Explicitly labeled actions that cannot be undone automatically (such as Winsock reset) require a confirmation dialog first. Creating a Windows restore point before editing system settings is still recommended.
+
+**Will BoostDeck give me a large FPS boost?**
+Often no. Gains depend on how much RAM pressure and background CPU load your PC has. BoostDeck reports only what it can measure (free RAM, background app count, applied settings) and does not promise FPS increases.
+
+## Contributing, roadmap & security
+
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — local setup, checks, and how to submit a pull request
+- [`SECURITY.md`](SECURITY.md) — private vulnerability reporting and data boundaries
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — planned features (`Next` and `Later`)
+- [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) — architecture overview
+- [`CHANGELOG.md`](CHANGELOG.md) — user-facing changes
 
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
 
-## Disclaimer
+---
 
-BoostDeck edits Windows settings. Create a Windows restore point (or test in a VM) before using system tweaks. No installer has been released yet; early releases will be unsigned, so Windows SmartScreen may show a warning on first run. Each release will publish SHA-256 checksums on the release page so you can verify the download.
-
-All product and company names mentioned (such as Steam, Epic Games, Xbox) are trademarks of their respective owners and are used only to describe compatibility. BoostDeck is not affiliated with or endorsed by them.
+_All product and company names mentioned (such as Steam, Epic Games, Xbox) are trademarks of their respective owners and are used only to describe compatibility. BoostDeck is not affiliated with or endorsed by them._

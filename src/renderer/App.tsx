@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { WindowChrome, type NavRouteId } from './components/WindowChrome';
 import { CommandPalette } from './components/CommandPalette';
-import { StyleTilePreview } from './previews/StyleTilePreview';
+import { DesignSystemPreview } from './previews/DesignSystemPreview';
 import { BoostPreview } from './previews/BoostPreview';
 import { BackgroundPreview } from './previews/BackgroundPreview';
 import { PlaceholderPage } from './pages/PlaceholderPage';
@@ -33,7 +33,7 @@ const ROUTE_PATHS: Record<NavRouteId, string> = {
   arcade: '/arcade',
   discover: '/discover',
   settings: '/settings',
-  'style-tile': '/style-tile',
+  'design-system': '/design-system',
 };
 
 function pathnameToNav(pathname: string): NavRouteId {
@@ -48,7 +48,9 @@ function pathnameToNav(pathname: string): NavRouteId {
   if (pathname === '/arcade') return 'arcade';
   if (pathname === '/discover') return 'discover';
   if (pathname === '/settings') return 'settings';
-  if (pathname === '/style-tile' || pathname === '/preview/style-tile') return 'style-tile';
+  if (pathname === '/design-system' || pathname === '/preview/design-system') {
+    return 'design-system';
+  }
   return 'boost';
 }
 
@@ -162,7 +164,7 @@ function AppShell() {
             element={
               <PlaceholderPage
                 title="Game Library"
-                phase="Phase 5"
+                status="Planned"
                 icon={LayoutGrid}
                 summary="One unified library across PC launchers plus per-game priority profiles."
                 scopeNotes={[
@@ -180,7 +182,7 @@ function AppShell() {
             element={
               <PlaceholderPage
                 title="Clean"
-                phase="Phase 4"
+                status="Planned"
                 icon={Trash2}
                 summary="Gaming launcher and GPU shader cache cleanup with mandatory preview."
                 scopeNotes={[
@@ -198,7 +200,7 @@ function AppShell() {
             element={
               <PlaceholderPage
                 title="Game Fixer"
-                phase="Phase 5"
+                status="Planned"
                 icon={Wrench}
                 summary="Readable JSON fix recipes for games, launchers, and custom .exe targets."
                 scopeNotes={[
@@ -216,11 +218,11 @@ function AppShell() {
             element={
               <PlaceholderPage
                 title="Tweaks"
-                phase="Phase 6"
+                status="Planned"
                 icon={SlidersHorizontal}
                 summary="Reversible Windows gaming settings with risk chips and reboot indicators."
                 scopeNotes={[
-                  'Game Mode and pointer precision land end-to-end in Phase 1.',
+                  'Includes Windows Game Mode and pointer precision controls.',
                   'Hardware GPU scheduling (only if supported), Xbox Game Bar/background capture, fullscreen optimizations, and power plan.',
                   'Medium/high-risk changes always show a confirm dialog detailing exact modifications.',
                 ]}
@@ -234,7 +236,7 @@ function AppShell() {
             element={
               <PlaceholderPage
                 title="Diagnose"
-                phase="Phase 6"
+                status="Planned"
                 icon={Activity}
                 summary="PC health check, live sparklines, network diagnostics, and active game connections."
                 scopeNotes={[
@@ -252,7 +254,7 @@ function AppShell() {
             element={
               <PlaceholderPage
                 title="Vault"
-                phase="Phase 7"
+                status="Planned"
                 icon={Archive}
                 summary="Back up and restore game saves and configs to timestamped zip archives."
                 scopeNotes={[
@@ -269,7 +271,7 @@ function AppShell() {
             element={
               <PlaceholderPage
                 title="Game Storage"
-                phase="Phase 7"
+                status="Planned"
                 icon={HardDrive}
                 summary="Installed game disk usage, last played date where known, and launcher uninstall links."
                 scopeNotes={[
@@ -286,7 +288,7 @@ function AppShell() {
             element={
               <PlaceholderPage
                 title="Arcade"
-                phase="Phase 7"
+                status="Planned"
                 icon={Gamepad2}
                 summary="Original local-only idle mini game: build your dream rig."
                 scopeNotes={[
@@ -303,7 +305,7 @@ function AppShell() {
             element={
               <PlaceholderPage
                 title="Discover"
-                phase="Phase 7"
+                status="Planned"
                 icon={Compass}
                 summary="Optional, off-by-default view of new releases and upcoming games."
                 scopeNotes={[
@@ -326,12 +328,12 @@ function AppShell() {
                 versionInfo={versionInfo}
                 elevation={elevation}
                 onRefreshIpc={loadIpcInfo}
-                onOpenStyleTile={() => handleSelectRoute('style-tile')}
+                onOpenDesignSystem={() => handleSelectRoute('design-system')}
               />
             }
           />
-          <Route path="/style-tile" element={<StyleTilePreview theme={theme} />} />
-          <Route path="/preview/style-tile" element={<StyleTilePreview theme={theme} />} />
+          <Route path="/design-system" element={<DesignSystemPreview theme={theme} />} />
+          <Route path="/preview/design-system" element={<DesignSystemPreview theme={theme} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </WindowChrome>

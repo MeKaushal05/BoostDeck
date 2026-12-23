@@ -1,24 +1,16 @@
-# Testing and known risks
+# Safety notes and known limitations
 
-## Manual test checklist (after each phase)
+Read these notes before changing Windows settings with BoostDeck.
 
-- [ ] Created a restore point (or using a VM / spare PC).
-- [ ] Applied every new tweak, confirmed the change with `reg query` / `powercfg /getactivescheme`, then reverted and confirmed the original value is back.
-- [ ] Closed the app mid-boost and reopened it: the journal still lets you restore.
-- [ ] Ran Clean in preview mode first; spot-checked three listed paths in File Explorer.
-- [ ] Launched a game from the Library, and confirmed anti-cheat games still start normally.
-- [ ] Ran the app as a standard user once to confirm it shows a clear "needs admin" message instead of failing silently.
-- [ ] Checked the installer on a clean Windows install or VM.
+## Create a restore point first
 
-- [ ] Tried to point a cleaner or Vault at Documents, Desktop and a browser profile folder: all refused.
-- [ ] Confirmed locked items (security software, drivers, the running game) cannot be given a rule.
-- [ ] Boosted, then restored: closed apps reopened and priorities returned to normal.
-- [ ] Checked the startup list matches Task Manager's Startup tab before and after.
-- [ ] Watched network traffic during use: nothing is sent unless an opt-in feature is on.
+Although BoostDeck journals reversible changes so **Restore everything** can undo them, creating a Windows restore point before trying system tweaks gives you an extra safety net.
 
-## Known risks
+## Known limitations and risks
 
-- **Closing apps can lose unsaved work:** the preview must warn, graceful close first, and apps with unsaved windows should be skipped or flagged.
-- **SmartScreen / antivirus warnings:** unsigned apps that edit the registry commonly trigger warnings. A code-signing certificate fixes this but costs money. For a personal or portfolio project, document it in the README. Security tools also watch the IFEO key, which is why the spec only ever writes `PerfOptions` and never any debugger value.
-- **Gains are small:** boosters mostly help on low-RAM PCs with lots of background apps. The app is designed to show real before/after numbers rather than promise FPS.
-- **Windows differences:** laptops with Modern Standby may not expose the High performance power plan; some PCs do not support hardware-accelerated GPU scheduling. The agent must detect before offering.
+- **Closing apps can lose unsaved work:** If you assign a "Close & reopen" rule to an app, BoostDeck warns in the preview and sends a graceful close request first. Force-closing only happens if you explicitly enable it for that app.
+- **SmartScreen and antivirus warnings:** Early releases will be unsigned, and Windows tools that edit registry or power settings commonly trigger SmartScreen warnings. Always download from the official GitHub Releases page and verify the SHA-256 checksum listed in the release notes.
+- **IFEO priority key safety:** Windows security tools monitor Image File Execution Options (IFEO). BoostDeck only ever writes `CpuPriorityClass` under `PerfOptions` and never sets any debugger value.
+- **Modest real-world gains:** Performance gains from closing idle background apps are often small and mainly help PCs under heavy RAM or background CPU load. BoostDeck shows measurable RAM and process counts rather than promising FPS increases.
+- **Windows and hardware differences:** Laptops with Modern Standby may not expose a High performance power plan, and some systems do not support hardware-accelerated GPU scheduling. BoostDeck checks system support before offering those options.
+- **Irreversible actions:** Actions that cannot be undone automatically (such as a Winsock network reset) are clearly labeled, require a confirmation dialog, and explain when a PC restart is required.

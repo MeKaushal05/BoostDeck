@@ -8,7 +8,7 @@ Game boosters have a mixed reputation, and fake "game booster" programs have bee
 - Browser profiles, history, cookies, passwords, caches.
 - Messaging, email and social apps and their data.
 - Game processes' memory or anti-cheat components.
-- The Windows registry beyond the specific keys listed in `SPEC.md`. No registry "cleaning".
+- The Windows registry beyond BoostDeck's documented gaming and priority keys. No registry "cleaning".
 
 Enforced in code by `privacyGuard.ts`: a denylist checked before every file read, copy, move or delete. A unit test fails the build if any `cleaners.json` path or fix recipe resolves into the denylist.
 
@@ -33,7 +33,7 @@ Network use is opt-in and limited to: update check, ping and server tests, Disco
 - Built by GitHub Actions from tagged commits; release page lists SHA-256 checksums for each installer.
 - Link to a VirusTotal scan in each release's notes.
 - Dependencies pinned, `npm audit` in CI, a published list of third-party packages.
-- Installer is unsigned at first; the README explains the SmartScreen prompt and how to verify the checksum. Signing can be added later.
+- Installer is unsigned at first; the README explains the SmartScreen warning and how to verify the checksum. Signing can be added later.
 - `SECURITY.md` explains how to report problems.
 - No bundled extras, no toolbars, no "recommended" software at install.
 

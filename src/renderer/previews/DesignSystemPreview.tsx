@@ -142,11 +142,11 @@ const ICON_SET = [
   { name: 'Lock', Icon: Lock },
 ];
 
-interface StyleTilePreviewProps {
+interface DesignSystemPreviewProps {
   theme: 'dark' | 'light';
 }
 
-export function StyleTilePreview({ theme }: StyleTilePreviewProps) {
+export function DesignSystemPreview({ theme }: DesignSystemPreviewProps) {
   const [toggleA, setToggleA] = useState(true);
   const [toggleB, setToggleB] = useState(false);
   const [checkedA, setCheckedA] = useState(true);
@@ -155,7 +155,7 @@ export function StyleTilePreview({ theme }: StyleTilePreviewProps) {
 
   return (
     <PageShell
-      title="Design System & Style Tile"
+      title="Design System"
       subtitle="Graphite precision-instrument palette, single volt signal color, 4 px grid, 1 px hairlines, 6 px radius, zero CDN fonts."
       actions={
         <>

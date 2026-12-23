@@ -145,7 +145,7 @@ export function BackgroundPreview() {
     <PageShell
       fillHeight
       title="Background Manager"
-      subtitle="Defaults leave every app alone. Sample data until Phase 2."
+      subtitle="Defaults leave every app alone. Showing sample data."
       actions={
         <>
           <Chip tone={activeRuleCount > 0 ? 'signal' : 'neutral'}>{activeRuleCount} rules</Chip>

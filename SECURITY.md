@@ -11,7 +11,7 @@ Report them privately through GitHub Security Advisories:
 Include:
 
 - A clear description of the issue and potential impact
-- Steps to reproduce (and the Windows version, app version, or commit hash)
+- Steps to reproduce (and your Windows version, app version, or commit hash)
 - Any proof-of-concept or relevant logs (remove personal paths or sensitive details first)
 
 ## Supported versions
@@ -20,7 +20,7 @@ BoostDeck is currently in active development (no installer released yet). Securi
 
 ## What BoostDeck never touches
 
-By design (and enforced in code as each phase lands):
+By design:
 
 - **Personal folders:** Documents, Desktop, Pictures, Videos, Music, Downloads, OneDrive, and other cloud-sync folders
 - **Browser data:** profiles, history, cookies, saved passwords, and caches
@@ -28,7 +28,7 @@ By design (and enforced in code as each phase lands):
 - **Games and anti-cheat:** never injects into, hooks, attaches to, or reads memory of any game or anti-cheat process
 - **Windows protections:** never disables Windows Defender or Windows Update, never performs registry "cleaning", never installs unsigned drivers or bundled software
 
-The only planned exception to folder blocking is the **Vault** (Phase 7), which copies—never deletes—save/config folders explicitly selected by the user for a specific game.
+The only planned exception to folder blocking is **Vault**, which copies—never deletes—save/config folders explicitly selected by the user for a specific game.
 
 ## Security architecture
 

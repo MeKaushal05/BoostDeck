@@ -38,28 +38,28 @@ export type NavRouteId =
   | 'arcade'
   | 'discover'
   | 'settings'
-  | 'style-tile';
+  | 'design-system';
 
 interface NavEntry {
   id: NavRouteId;
   label: string;
   icon: ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
   previewReady?: boolean;
-  /** Phase tag for unfinished routes shown consistently in the sidebar. */
-  phaseTag?: string;
+  /** Short tag for unfinished routes shown consistently in the sidebar. */
+  statusTag?: string;
 }
 
 const CORE_NAV: NavEntry[] = [
   { id: 'boost', label: 'Boost', icon: Gauge, previewReady: true },
   { id: 'background', label: 'Background', icon: Layers, previewReady: true },
-  { id: 'library', label: 'Library', icon: LayoutGrid, phaseTag: 'P5' },
-  { id: 'clean', label: 'Clean', icon: Trash2, phaseTag: 'P4' },
-  { id: 'fix', label: 'Game Fixer', icon: Wrench, phaseTag: 'P5' },
-  { id: 'tweaks', label: 'Tweaks', icon: SlidersHorizontal, phaseTag: 'P6' },
-  { id: 'diagnose', label: 'Diagnose', icon: Activity, phaseTag: 'P6' },
-  { id: 'vault', label: 'Vault', icon: Archive, phaseTag: 'P7' },
-  { id: 'storage', label: 'Storage', icon: HardDrive, phaseTag: 'P7' },
-  { id: 'arcade', label: 'Arcade', icon: Gamepad2, phaseTag: 'P7' },
+  { id: 'library', label: 'Library', icon: LayoutGrid, statusTag: 'Soon' },
+  { id: 'clean', label: 'Clean', icon: Trash2, statusTag: 'Soon' },
+  { id: 'fix', label: 'Game Fixer', icon: Wrench, statusTag: 'Soon' },
+  { id: 'tweaks', label: 'Tweaks', icon: SlidersHorizontal, statusTag: 'Soon' },
+  { id: 'diagnose', label: 'Diagnose', icon: Activity, statusTag: 'Soon' },
+  { id: 'vault', label: 'Vault', icon: Archive, statusTag: 'Soon' },
+  { id: 'storage', label: 'Storage', icon: HardDrive, statusTag: 'Soon' },
+  { id: 'arcade', label: 'Arcade', icon: Gamepad2, statusTag: 'Soon' },
 ];
 
 interface WindowChromeProps {
@@ -106,7 +106,7 @@ export function WindowChrome({
           </span>
           {IS_DEV_UI && previewMode && (
             <span className="rounded-[4px] border border-[var(--line-strong)] bg-[var(--raised)] px-1.5 py-0.5 font-mono-num text-[12px] leading-none text-[var(--muted)]">
-              Phase 0 Preview
+              Preview
             </span>
           )}
         </div>
@@ -180,14 +180,14 @@ export function WindowChrome({
                       id: 'discover',
                       label: 'Discover',
                       icon: Compass,
-                      phaseTag: 'P7',
+                      statusTag: 'Soon',
                     } as NavEntry,
                   ]
                 : CORE_NAV
               ).map((item) => {
                 const Icon = item.icon;
                 const active = activeRoute === item.id;
-                const unfinished = Boolean(item.phaseTag);
+                const unfinished = Boolean(item.statusTag);
                 const disabled = previewMode && !item.previewReady;
                 return (
                   <li key={item.id}>
@@ -198,11 +198,7 @@ export function WindowChrome({
                       }}
                       disabled={disabled}
                       aria-current={active ? 'page' : undefined}
-                      title={
-                        unfinished
-                          ? `${item.label} — planned for Phase ${item.phaseTag?.slice(1)}`
-                          : undefined
-                      }
+                      title={unfinished ? `${item.label} — planned` : undefined}
                       className={`group relative flex h-8 w-full items-center gap-2.5 rounded-[5px] px-2.5 text-[13px] transition-colors duration-150 ${
                         active
                           ? 'bg-[var(--raised)] font-medium text-[var(--text)]'
@@ -227,7 +223,7 @@ export function WindowChrome({
                       <span className="truncate">{item.label}</span>
                       {unfinished && (
                         <span className="ml-auto shrink-0 rounded-[4px] border border-[var(--line)] bg-[var(--bg)] px-1.5 font-mono-num text-[12px] leading-[18px] text-[var(--muted)]">
-                          {item.phaseTag}
+                          {item.statusTag}
                         </span>
                       )}
                     </button>
@@ -241,15 +237,15 @@ export function WindowChrome({
             {previewMode && (
               <button
                 type="button"
-                onClick={() => onSelectRoute('style-tile')}
-                aria-current={activeRoute === 'style-tile' ? 'page' : undefined}
+                onClick={() => onSelectRoute('design-system')}
+                aria-current={activeRoute === 'design-system' ? 'page' : undefined}
                 className={`relative flex h-8 w-full items-center gap-2.5 rounded-[5px] px-2.5 text-[13px] transition-colors cursor-pointer ${
-                  activeRoute === 'style-tile'
+                  activeRoute === 'design-system'
                     ? 'bg-[var(--raised)] font-medium text-[var(--text)]'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--hover)] hover:text-[var(--text)]'
                 }`}
               >
-                {activeRoute === 'style-tile' && (
+                {activeRoute === 'design-system' && (
                   <span
                     aria-hidden="true"
                     className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r bg-[var(--signal)]"
@@ -259,10 +255,10 @@ export function WindowChrome({
                   size={16}
                   strokeWidth={1.5}
                   className={
-                    activeRoute === 'style-tile' ? 'text-[var(--signal-text)]' : 'text-current'
+                    activeRoute === 'design-system' ? 'text-[var(--signal-text)]' : 'text-current'
                   }
                 />
-                <span>Style Tile</span>
+                <span>Design System</span>
               </button>
             )}
 

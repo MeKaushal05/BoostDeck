@@ -4,7 +4,7 @@ import { Button, Chip } from '../components/Primitives';
 
 interface PlaceholderPageProps {
   title: string;
-  phase: string;
+  status: string;
   summary: string;
   scopeNotes: string[];
   guardrail: string;
@@ -14,7 +14,7 @@ interface PlaceholderPageProps {
 
 export function PlaceholderPage({
   title,
-  phase,
+  status,
   summary,
   scopeNotes,
   guardrail,
@@ -22,7 +22,7 @@ export function PlaceholderPage({
   onGoToBoost,
 }: PlaceholderPageProps) {
   return (
-    <PageShell title={title} subtitle={summary} actions={<Chip>{phase}</Chip>}>
+    <PageShell title={title} subtitle={summary} actions={<Chip>{status}</Chip>}>
       <div className="rounded-[6px] border border-[var(--line)] bg-[var(--surface)] p-5">
         <div className="flex items-start gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] border border-[var(--line-strong)] bg-[var(--raised)] text-[var(--muted)]">
@@ -30,11 +30,10 @@ export function PlaceholderPage({
           </div>
           <div className="min-w-0 flex-1 max-w-[700px]">
             <h2 className="font-display text-[17px] font-semibold text-[var(--text)]">
-              Not wired yet
+              Not available yet
             </h2>
             <p className="mt-1 text-[13px] leading-relaxed text-[var(--muted)]">
-              No system scans, registry reads, or file operations run on this screen yet. Planned
-              for {phase}.
+              No system scans, registry reads, or file operations run on this screen yet.
             </p>
 
             <div className="mt-4 border-t border-[var(--line)] pt-3">
