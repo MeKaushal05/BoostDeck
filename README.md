@@ -1,5 +1,7 @@
 # BoostDeck
 
+[![CI](https://github.com/MeKaushal05/BoostDeck/actions/workflows/ci.yml/badge.svg)](https://github.com/MeKaushal05/BoostDeck/actions/workflows/ci.yml)
+
 A free, open-source, gaming-focused Windows 10/11 utility that lets you see what runs in the background and choose what stays on, what slows down while you play, and what stays off.
 
 ## Screenshots
