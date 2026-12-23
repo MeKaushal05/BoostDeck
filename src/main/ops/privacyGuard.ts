@@ -320,14 +320,70 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
     addRule('custom-denied', `Denied folder (${extra})`, extra);
   }
 
-  const usersRootNorm = userHome ? normalizeForCompare(path.dirname(userHome)) : '';
-  const currentUserNorm = userHome ? normalizeForCompare(userHome) : '';
-  const vaultAllowedNorms = (options.vaultApprovedSources ?? []).map((p) => normalizeForCompare(p));
+  const usersRootLexical = userHome ? normalizeForCompare(path.dirname(userHome)) : '';
+  const currentUserLexical = userHome ? normalizeForCompare(userHome) : '';
+  const vaultAllowedLexical = (options.vaultApprovedSources ?? []).map((p) =>
+    normalizeForCompare(p),
+  );
+
+  // Canonicalize configured roots once via native realpath so Windows 8.3 short paths
+  // (e.g., C:\Users\RUNNER~1 vs C:\Users\runneradmin) match resolved junction/symlink targets.
+  let canonicalReady: Promise<{
+    rules: DenyRule[];
+    usersRoots: string[];
+    currentUsers: string[];
+    vaultAllowed: string[];
+  }> | null = null;
+
+  const getCanonical = () => {
+    if (!canonicalReady) {
+      canonicalReady = (async () => {
+        const extraRules: DenyRule[] = [];
+        for (const rule of denyRules) {
+          const canon = normalizeForCompare(await resolveWithAncestors(rule.root, realpathFn));
+          if (canon !== rule.root) {
+            extraRules.push({ id: rule.id, label: rule.label, root: canon });
+          }
+        }
+        const usersRoots = [usersRootLexical].filter(Boolean);
+        if (usersRootLexical) {
+          const canonUsers = normalizeForCompare(
+            await resolveWithAncestors(usersRootLexical, realpathFn),
+          );
+          if (canonUsers !== usersRootLexical) usersRoots.push(canonUsers);
+        }
+        const currentUsers = [currentUserLexical].filter(Boolean);
+        if (currentUserLexical) {
+          const canonCurrent = normalizeForCompare(
+            await resolveWithAncestors(currentUserLexical, realpathFn),
+          );
+          if (canonCurrent !== currentUserLexical) currentUsers.push(canonCurrent);
+        }
+        const vaultSet = new Set<string>(vaultAllowedLexical);
+        for (const v of vaultAllowedLexical) {
+          vaultSet.add(normalizeForCompare(await resolveWithAncestors(v, realpathFn)));
+        }
+        return {
+          rules: [...denyRules, ...extraRules],
+          usersRoots,
+          currentUsers,
+          vaultAllowed: [...vaultSet],
+        };
+      })();
+    }
+    return canonicalReady;
+  };
 
   const checkResolved = (
     inputPath: string,
     resolvedPath: string,
     action: PrivacyAction,
+    canonical: {
+      rules: DenyRule[];
+      usersRoots: string[];
+      currentUsers: string[];
+      vaultAllowed: string[];
+    },
   ): PrivacyCheckResult => {
     const norm = normalizeForCompare(resolvedPath);
     const segments = splitSegments(norm);
@@ -344,30 +400,32 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
     }
 
     // Vault copy-only exception for exact user-approved source folders.
-    if (action === 'copy' && vaultAllowedNorms.some((root) => isSameOrInside(norm, root))) {
+    if (action === 'copy' && canonical.vaultAllowed.some((root) => isSameOrInside(norm, root))) {
       return { allowed: true, inputPath, resolvedPath };
     }
 
     // Block other users' profiles (e.g., C:\Users\SomeoneElse\...).
-    if (usersRootNorm && segments.length > 0 && isSameOrInside(norm, usersRootNorm)) {
-      const rootSegCount = splitSegments(usersRootNorm).length;
-      if (segments.length > rootSegCount) {
-        const userEntry = [...segments.slice(0, rootSegCount + 1)].join('/');
-        const fullPrefix = /^[a-z]:/i.test(usersRootNorm) ? userEntry : `/${userEntry}`;
-        if (fullPrefix !== currentUserNorm) {
-          return {
-            allowed: false,
-            inputPath,
-            resolvedPath,
-            matchedRule: 'other-user-profile',
-            reason: "Access to another Windows user's profile folder is blocked.",
-          };
+    for (const usersRootNorm of canonical.usersRoots) {
+      if (segments.length > 0 && isSameOrInside(norm, usersRootNorm)) {
+        const rootSegCount = splitSegments(usersRootNorm).length;
+        if (segments.length > rootSegCount) {
+          const userEntry = [...segments.slice(0, rootSegCount + 1)].join('/');
+          const fullPrefix = /^[a-z]:/i.test(usersRootNorm) ? userEntry : `/${userEntry}`;
+          if (!canonical.currentUsers.includes(fullPrefix)) {
+            return {
+              allowed: false,
+              inputPath,
+              resolvedPath,
+              matchedRule: 'other-user-profile',
+              reason: "Access to another Windows user's profile folder is blocked.",
+            };
+          }
         }
       }
     }
 
-    // Direct denylist roots.
-    for (const rule of denyRules) {
+    // Direct denylist roots (both lexical and canonical long-path resolved).
+    for (const rule of canonical.rules) {
       if (isSameOrInside(norm, rule.root)) {
         return {
           allowed: false,
@@ -454,16 +512,19 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
       };
     }
 
+    // Canonicalize configured roots once (handles 8.3 short paths in USERPROFILE/TEMP).
+    const canonical = await getCanonical();
+
     // Check raw normalized path first (catches traversal/aliases before realpath),
     // then resolve symlinks/junctions/8.3 short names via native realpath and re-check.
     const lexicalPath = path.resolve(stripExtendedPrefix(targetPath));
-    const lexicalCheck = checkResolved(targetPath, lexicalPath, action);
+    const lexicalCheck = checkResolved(targetPath, lexicalPath, action, canonical);
     if (!lexicalCheck.allowed) {
       return lexicalCheck;
     }
 
     const resolvedPath = await resolveWithAncestors(lexicalPath, realpathFn);
-    return checkResolved(targetPath, resolvedPath, action);
+    return checkResolved(targetPath, resolvedPath, action, canonical);
   };
 
   const assertPathAllowed = async (targetPath: string, action: PrivacyAction): Promise<string> => {

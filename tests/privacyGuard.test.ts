@@ -170,4 +170,23 @@ describe('privacyGuard', () => {
     expect((await vaultGuard.checkPath(saveFile, 'move')).allowed).toBe(false);
     expect((await vaultGuard.checkPath(saveFile, 'write')).allowed).toBe(false);
   });
+
+  it('blocks junctions even when USERPROFILE or TEMP uses a Windows 8.3 short path', async () => {
+    const shortHome = 'C:\\Users\\RUNNER~1\\Temp\\Users\\Player';
+    const expandedDocs = 'C:\\Users\\runneradmin\\Temp\\Users\\Player\\Documents\\save.dat';
+    const shortGuard = createPrivacyGuard({
+      env: {
+        USERPROFILE: shortHome,
+        LOCALAPPDATA: `${shortHome}\\AppData\\Local`,
+        APPDATA: `${shortHome}\\AppData\\Roaming`,
+      },
+      realpathFn: async (p) =>
+        p.replace(/RUNNER~1/gi, 'runneradmin').replace(/\\link-to-docs/gi, '\\Documents'),
+    });
+
+    expect(
+      (await shortGuard.checkPath(`${shortHome}\\link-to-docs\\save.dat`, 'delete')).allowed,
+    ).toBe(false);
+    expect((await shortGuard.checkPath(expandedDocs, 'read')).allowed).toBe(false);
+  });
 });
