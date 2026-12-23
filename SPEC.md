@@ -4,13 +4,13 @@ The single source of truth. Agents and humans must read this before changing any
 
 ## 1. Goal
 
-BoostDeck is a **free, open-source, gaming-only** Windows 10/11 utility. Every feature is free forever: no Pro tier, no subscription, no account, no ads, no bundled software.
+BoostDeck is a **free, open-source, gaming-focused** Windows 10/11 utility. Every feature is free forever: no paid tier, no subscription, no account, no ads, no bundled software.
 
-It combines the best ideas from three kinds of tools (see `docs/RESEARCH.md`):
+Players can see what runs in the background and decide what stays on, what is slowed while they play, and what stays off. Across one desktop app, BoostDeck provides:
 
-- **Easy Gamer Utility-style**: game boost, launcher/graphics cache cleaning, one game library, game fixing, PC health and network checks, save/config backups, per-game priority, a mini game.
-- **Microsoft PC Manager-style**: a simple one-click boost, a clear list of running processes and startup apps that you can switch off, a health check, storage overview.
-- **Process Lasso-style**: persistent per-game priority and careful handling of background processes that never touches the game you are playing.
+- **Session Boost & Background Control**: one-click reversible boost sessions, a readable list of running processes and startup apps with per-app rules, and locked protections for system, security, driver, anti-cheat, and active game processes.
+- **Game Library & Priority**: unified library detection across launchers, per-game profiles, persistent Windows process priorities, and safe JSON-based troubleshooting recipes.
+- **Cleanup, Diagnostics & Backups**: allowlisted launcher/GPU shader cache cleaning with mandatory previews, gaming-focused PC health and network checks, local save/config zip backups, storage overview, and an optional local-only mini game.
 
 Scope is **gaming performance only**. It never works on your personal files, browser data or accounts (see rule 4).
 
@@ -64,7 +64,7 @@ The renderer never touches the file system or registry directly. `BOOSTDECK_DRY_
 - Checklist the user can toggle: best available power plan (detect with `powercfg /list`, never hard-code GUIDs), Windows Game Mode, pause notifications, free memory from apps the user ticked (labelled honestly: Windows may page it back), and **apply my background rules** (5.2).
 - Before/after panel: free RAM and background app count.
 - Optional auto-boost when a library game starts (polls the process list, no hooks) and restore when it closes.
-- Optional **Smart suggestions** (like PC Manager's smart boost): a gentle notification such as "RAM is 90% used while gaming, review background apps?" It only suggests, never acts.
+- Optional **Smart suggestions**: a gentle notification such as "RAM is 90% used while gaming, review background apps?" It only suggests, never acts.
 - Tray icon: Boost / Restore / Quit.
 
 ### 5.2 Background Manager (see and choose what runs)
@@ -93,7 +93,7 @@ Two tabs plus a read-only view:
 
 - Launch a game with High (or Above normal) priority from BoostDeck.
 - **Permanent** priority per game saved to the Windows registry (Image File Execution Options `PerfOptions`, `CpuPriorityClass`: Above normal = 6, High = 3, Normal = 2). It keeps working even when BoostDeck is closed. Only `PerfOptions` is ever written. A "Saved priorities" list shows and removes entries.
-- Optional **Smart Balance** (Process Lasso-inspired, opt-in): while a game runs, temporarily lower the priority of background apps the user flagged or that spike CPU. Never touches the foreground game, restores on exit.
+- Optional **Smart Balance** (opt-in): while a game runs, temporarily lower the priority of background apps the user flagged or that spike CPU. Never touches the foreground game, restores on exit.
 
 ### 5.5 Clean
 
@@ -114,7 +114,7 @@ Catalogue with description, risk chip, reboot flag, toggle: Game Mode, hardware 
 
 ### 5.8 Diagnose
 
-- **PC Health** (PC Manager-style health check, gaming focused): free space on game drives, RAM and temps, power plan, Game Mode state, startup app count, GPU driver version shown (no updating), pending Windows updates shown (no changing).
+- **PC Health** (gaming focused): free space on game drives, RAM and temps, power plan, Game Mode state, startup app count, GPU driver version shown (no updating), pending Windows updates shown (no changing).
 - **Network**: ping, jitter, packet loss to editable hosts; flush DNS; Winsock reset (confirm + reboot).
 - **Game server status and quality**: user-maintained list of game servers/regions to test, plus links to official status pages.
 - **Active connections**: pick a running game and see its current server connections (local view only, never saved or sent).

@@ -1,0 +1,40 @@
+# Security Policy
+
+## Reporting a vulnerability
+
+Please **do not** report security vulnerabilities in public GitHub issues or discussions.
+
+Report them privately through GitHub Security Advisories:
+
+- Open a private advisory at `https://github.com/MeKaushal05/BoostDeck/security/advisories/new`
+
+Include:
+
+- A clear description of the issue and potential impact
+- Steps to reproduce (and the Windows version, app version, or commit hash)
+- Any proof-of-concept or relevant logs (remove personal paths or sensitive details first)
+
+## Supported versions
+
+BoostDeck is currently in active development (no installer released yet). Security fixes target the latest commit on `main`.
+
+## What BoostDeck never touches
+
+By design (and enforced in code as each phase lands):
+
+- **Personal folders:** Documents, Desktop, Pictures, Videos, Music, Downloads, OneDrive, and other cloud-sync folders
+- **Browser data:** profiles, history, cookies, saved passwords, and caches
+- **Communication apps:** messaging, email, and social clients and their local data
+- **Games and anti-cheat:** never injects into, hooks, attaches to, or reads memory of any game or anti-cheat process
+- **Windows protections:** never disables Windows Defender or Windows Update, never performs registry "cleaning", never installs unsigned drivers or bundled software
+
+The only planned exception to folder blocking is the **Vault** (Phase 7), which copies—never deletes—save/config folders explicitly selected by the user for a specific game.
+
+## Security architecture
+
+- Electron renderer runs with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, and strict Content-Security-Policy headers.
+- Privileged actions live in the main process behind a typed `contextBridge` API with trusted-sender validation.
+- External commands run via `child_process.execFile` with argument arrays (never shell string interpolation).
+- All state stays locally in `%APPDATA%/BoostDeck/`. No accounts, analytics, or telemetry.
+
+See [`docs/PRIVACY-AND-TRUST.md`](docs/PRIVACY-AND-TRUST.md) for full details.
