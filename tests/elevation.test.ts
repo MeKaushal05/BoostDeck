@@ -1,25 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
-
-const execFileMock = vi.fn();
-
-vi.mock('node:child_process', () => ({
-  execFile: execFileMock,
-}));
+import { checkElevationStatus } from '../src/main/elevation';
+import type { ExecRunner } from '../src/main/ops/exec';
 
 describe('checkElevationStatus', () => {
-  it('reports standard user when net.exe session fails with code 2 on Windows', async () => {
+  it('reports standard user when net.exe session exits with code 2 on Windows', async () => {
     const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
     Object.defineProperty(process, 'platform', { value: 'win32' });
-    execFileMock.mockImplementationOnce(
-      (_cmd: string, _args: string[], _opts: unknown, cb: (err: unknown) => void) => {
-        const err = Object.assign(new Error('Access denied'), { code: 2 });
-        cb(err);
-      },
-    );
+    const runner: ExecRunner = vi.fn(async (cmd, args) => ({
+      command: cmd,
+      args,
+      stdout: '',
+      stderr: 'System error 5 has occurred.',
+      exitCode: 2,
+      dryRun: false,
+      durationMs: 1,
+    }));
 
     try {
-      const { checkElevationStatus } = await import('../src/main/elevation');
-      const status = await checkElevationStatus();
+      const status = await checkElevationStatus(runner);
       expect(status).toEqual({
         isAdmin: false,
         checkedBy: 'windows-net-session',
@@ -32,20 +30,18 @@ describe('checkElevationStatus', () => {
   it('reports administrator when net.exe session succeeds on Windows', async () => {
     const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
     Object.defineProperty(process, 'platform', { value: 'win32' });
-    execFileMock.mockImplementationOnce(
-      (
-        _cmd: string,
-        _args: string[],
-        _opts: unknown,
-        cb: (err: unknown, stdout: string, stderr: string) => void,
-      ) => {
-        cb(null, 'There are no entries in the list.', '');
-      },
-    );
+    const runner: ExecRunner = vi.fn(async (cmd, args) => ({
+      command: cmd,
+      args,
+      stdout: 'There are no entries in the list.',
+      stderr: '',
+      exitCode: 0,
+      dryRun: false,
+      durationMs: 1,
+    }));
 
     try {
-      const { checkElevationStatus } = await import('../src/main/elevation');
-      const status = await checkElevationStatus();
+      const status = await checkElevationStatus(runner);
       expect(status).toEqual({
         isAdmin: true,
         checkedBy: 'windows-net-session',

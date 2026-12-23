@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -7,17 +7,19 @@ import {
   Gamepad2,
   HardDrive,
   LayoutGrid,
-  SlidersHorizontal,
+  RotateCcw,
   Trash2,
   Wrench,
 } from 'lucide-react';
 import { WindowChrome, type NavRouteId } from './components/WindowChrome';
 import { CommandPalette } from './components/CommandPalette';
+import { Button } from './components/Primitives';
 import { DesignSystemPreview } from './previews/DesignSystemPreview';
 import { BoostPreview } from './previews/BoostPreview';
 import { BackgroundPreview } from './previews/BackgroundPreview';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { TweaksPage } from './pages/TweaksPage';
 import { useAppStore } from './store/useAppStore';
 
 const ROUTE_PATHS: Record<NavRouteId, string> = {
@@ -70,6 +72,18 @@ function AppShell() {
   const elevation = useAppStore((s) => s.elevation);
   const setElevation = useAppStore((s) => s.setElevation);
 
+  const [pendingCount, setPendingCount] = useState(0);
+  const [restoreNote, setRestoreNote] = useState<string | null>(null);
+
+  const loadPendingJournal = useCallback(() => {
+    const bridge = window.boostdeck;
+    if (!bridge) return;
+    bridge.journal
+      .listPending()
+      .then((res) => setPendingCount(res.items.length))
+      .catch(() => setPendingCount(0));
+  }, []);
+
   const loadIpcInfo = useCallback(() => {
     const bridge = window.boostdeck;
     if (!bridge) {
@@ -85,7 +99,8 @@ function AppShell() {
       .getElevationStatus()
       .then((status) => setElevation(status))
       .catch(() => setElevation({ isAdmin: false, checkedBy: 'unknown' }));
-  }, [setElevation, setVersionInfo]);
+    loadPendingJournal();
+  }, [loadPendingJournal, setElevation, setVersionInfo]);
 
   useEffect(() => {
     loadIpcInfo();
@@ -150,6 +165,44 @@ function AppShell() {
         showDiscover={showDiscover}
         isAdmin={elevation ? elevation.isAdmin : null}
       >
+        {pendingCount > 0 && activeRoute !== 'tweaks' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--warning)]/35 bg-[var(--warning-soft)] px-5 py-2 text-[12px] text-[var(--warning)]">
+            <span>
+              {pendingCount} un-reverted change{pendingCount === 1 ? '' : 's'} found in journal from
+              an earlier session.
+              {restoreNote ? ` ${restoreNote}` : ''}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="secondary" onClick={() => handleSelectRoute('tweaks')}>
+                Review
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                leadingIcon={<RotateCcw size={13} strokeWidth={1.5} />}
+                onClick={() => {
+                  const bridge = window.boostdeck;
+                  if (!bridge) return;
+                  bridge.journal
+                    .revertAll()
+                    .then((res) => {
+                      if (res.accountMismatch) {
+                        setRestoreNote(res.accountMismatch);
+                      } else if (res.conflicts.length > 0) {
+                        setRestoreNote('Conflict detected — review in Tweaks.');
+                      } else {
+                        setRestoreNote(null);
+                      }
+                      loadPendingJournal();
+                    })
+                    .catch(() => setRestoreNote('Restore failed — review in Tweaks.'));
+                }}
+              >
+                Restore everything
+              </Button>
+            </div>
+          </div>
+        )}
         <Routes>
           <Route path="/" element={<BoostPreview key={boostState} initialState={boostState} />} />
           <Route
@@ -213,24 +266,7 @@ function AppShell() {
               />
             }
           />
-          <Route
-            path="/tweaks"
-            element={
-              <PlaceholderPage
-                title="Tweaks"
-                status="Planned"
-                icon={SlidersHorizontal}
-                summary="Reversible Windows gaming settings with risk chips and reboot indicators."
-                scopeNotes={[
-                  'Includes Windows Game Mode and pointer precision controls.',
-                  'Hardware GPU scheduling (only if supported), Xbox Game Bar/background capture, fullscreen optimizations, and power plan.',
-                  'Medium/high-risk changes always show a confirm dialog detailing exact modifications.',
-                ]}
-                guardrail="Every tweak implements detect(), apply(), and revert() and journals its previous value before editing."
-                onGoToBoost={() => handleSelectRoute('boost')}
-              />
-            }
-          />
+          <Route path="/tweaks" element={<TweaksPage onJournalChanged={loadPendingJournal} />} />
           <Route
             path="/diagnose"
             element={

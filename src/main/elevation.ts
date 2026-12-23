@@ -1,14 +1,11 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import type { ElevationStatus } from '@shared/ipc';
-
-const execFileAsync = promisify(execFile);
+import { runExec, runInternalPowerShell, type ExecRunner } from './ops/exec';
 
 /**
  * Checks whether the current process is running elevated (Administrator on Windows).
- * Uses execFile with fixed argument arrays only (SPEC Rule 6).
+ * All process calls route through ops/exec.ts.
  */
-export async function checkElevationStatus(): Promise<ElevationStatus> {
+export async function checkElevationStatus(exec: ExecRunner = runExec): Promise<ElevationStatus> {
   if (process.platform !== 'win32') {
     const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
     return {
@@ -17,40 +14,32 @@ export async function checkElevationStatus(): Promise<ElevationStatus> {
     };
   }
 
-  // Primary check: `net session` exits 0 only when the process holds Administrator rights.
+  // Primary check: `net.exe session` exits 0 only when the process holds Administrator rights.
   try {
-    await execFileAsync('net.exe', ['session'], {
-      timeout: 3000,
+    const res = await exec('net.exe', ['session'], {
+      timeoutMs: 3000,
       windowsHide: true,
+      allowNonZeroExit: true,
     });
-    return {
-      isAdmin: true,
-      checkedBy: 'windows-net-session',
-    };
-  } catch (err: unknown) {
-    const code = (err as { code?: number | string }).code;
-    // Exit code 2 (access denied) is the expected standard-user result.
-    if (code === 2) {
-      return {
-        isAdmin: false,
-        checkedBy: 'windows-net-session',
-      };
+    if (!res.dryRun) {
+      if (res.exitCode === 0) {
+        return { isAdmin: true, checkedBy: 'windows-net-session' };
+      }
+      if (res.exitCode === 2) {
+        return { isAdmin: false, checkedBy: 'windows-net-session' };
+      }
     }
+  } catch {
+    // Fall through to WindowsIdentity check.
   }
 
-  // Fallback check via WindowsIdentity (no shell string concatenation).
+  // Fallback check via constant internal PowerShell script.
   try {
-    const { stdout } = await execFileAsync(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        '[bool]([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
-      ],
-      { timeout: 5000, windowsHide: true },
-    );
-    const trimmed = stdout.trim().toLowerCase();
+    const res = await runInternalPowerShell('checkElevation', { timeoutMs: 5000 }, exec);
+    if (res.dryRun) {
+      return { isAdmin: false, checkedBy: 'unknown', detail: 'dry-run mode' };
+    }
+    const trimmed = res.stdout.trim().toLowerCase();
     return {
       isAdmin: trimmed === 'true',
       checkedBy: 'windows-powershell',

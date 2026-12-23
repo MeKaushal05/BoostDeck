@@ -5,6 +5,16 @@ const api: BoostDeckApi = {
   app: {
     getVersion: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_VERSION),
     getElevationStatus: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_ELEVATION),
+    getAccountContext: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_ACCOUNT_CONTEXT),
+  },
+  tweaks: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.TWEAKS_LIST),
+    apply: (id) => ipcRenderer.invoke(IPC_CHANNELS.TWEAKS_APPLY, id),
+    revert: (entryId, options) => ipcRenderer.invoke(IPC_CHANNELS.TWEAKS_REVERT, entryId, options),
+  },
+  journal: {
+    listPending: () => ipcRenderer.invoke(IPC_CHANNELS.JOURNAL_LIST_PENDING),
+    revertAll: (options) => ipcRenderer.invoke(IPC_CHANNELS.JOURNAL_REVERT_ALL, options),
   },
   window: {
     minimize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_MINIMIZE),

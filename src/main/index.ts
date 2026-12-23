@@ -1,6 +1,6 @@
 import { app, BrowserWindow, session } from 'electron';
 import path from 'node:path';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { getDefaultPrivacyGuard } from './ops/privacyGuard';
 import { createMainWindow } from './window';
 import { registerIpcHandlers } from './ipc';
 
@@ -77,8 +77,13 @@ async function waitFrames(win: BrowserWindow, ms = 250): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function writeCapturePng(outDir: string, fileName: string, data: Buffer): Promise<void> {
+  await getDefaultPrivacyGuard().writeFile(path.join(outDir, fileName), data, {
+    ensureParentDir: true,
+  });
+}
+
 async function runGateACapture(outDir: string): Promise<void> {
-  await mkdir(outDir, { recursive: true });
   const views = [
     { id: 'design-system', hash: '/preview/design-system' },
     { id: 'boost', hash: '/preview/boost' },
@@ -114,7 +119,7 @@ async function runGateACapture(outDir: string): Promise<void> {
         await navigateHash(`${view.hash}?theme=${theme}&capture=1`);
         const image = await win.webContents.capturePage();
         const fileName = `${view.id}_${theme}_${size.label}.png`;
-        await writeFile(path.join(outDir, fileName), image.toPNG());
+        await writeCapturePng(outDir, fileName, image.toPNG());
       }
     }
   }
@@ -124,15 +129,16 @@ async function runGateACapture(outDir: string): Promise<void> {
   for (const theme of themes) {
     await navigateHash(`/preview/boost?theme=${theme}&state=active&capture=1`);
     const image = await win.webContents.capturePage();
-    await writeFile(path.join(outDir, `boost-active_${theme}_1100x720.png`), image.toPNG());
+    await writeCapturePng(outDir, `boost-active_${theme}_1100x720.png`, image.toPNG());
   }
   await navigateHash('/preview/design-system?theme=dark&capture=1');
   await win.webContents.executeJavaScript(
     "const m = document.querySelector('main'); if (m) m.scrollTop = m.scrollHeight;",
   );
   await waitFrames(win, 150);
-  await writeFile(
-    path.join(outDir, 'design-system-bottom_dark_1100x720.png'),
+  await writeCapturePng(
+    outDir,
+    'design-system-bottom_dark_1100x720.png',
     (await win.webContents.capturePage()).toPNG(),
   );
 
@@ -141,7 +147,6 @@ async function runGateACapture(outDir: string): Promise<void> {
 }
 
 async function runShellCapture(outDir: string): Promise<void> {
-  await mkdir(outDir, { recursive: true });
   const win = createMainWindow({
     width: 1100,
     height: 720,
@@ -169,6 +174,7 @@ async function runShellCapture(outDir: string): Promise<void> {
     ['boost', '/'],
     ['boost-active', '/?state=active'],
     ['background', '/background'],
+    ['tweaks', '/tweaks'],
     ['library', '/library'],
     ['settings', '/settings'],
   ];
@@ -180,8 +186,11 @@ async function runShellCapture(outDir: string): Promise<void> {
         if (label === 'boost-active' && size.label === '960x620') continue;
         const sep = route.includes('?') ? '&' : '?';
         await navigateHash(`${route}${sep}theme=${theme}&capture=1`);
+        if (label === 'tweaks') {
+          await waitFrames(win, 700);
+        }
         const fileName = `polish-${label}_${theme}_${size.label}.png`;
-        await writeFile(path.join(outDir, fileName), (await win.webContents.capturePage()).toPNG());
+        await writeCapturePng(outDir, fileName, (await win.webContents.capturePage()).toPNG());
       }
     }
   }

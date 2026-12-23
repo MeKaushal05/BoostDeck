@@ -1,0 +1,251 @@
+import crypto from 'node:crypto';
+import * as fs from 'node:fs/promises';
+import path from 'node:path';
+
+export type JournalEntryKind = 'registry' | 'power' | 'tweak';
+export type JournalEntryStatus = 'pending' | 'reverted' | 'failed';
+
+export interface JournalEntry<TPrevious = unknown, TApplied = unknown> {
+  id: string;
+  kind: JournalEntryKind;
+  subjectId: string;
+  label: string;
+  timestamp: string;
+  previous: TPrevious;
+  applied: TApplied;
+  status: JournalEntryStatus;
+  revertedAt?: string;
+  lastError?: string;
+}
+
+export interface JournalSnapshot {
+  schemaVersion: 1;
+  entries: JournalEntry[];
+  recoveredFromCorruptFile?: string;
+}
+
+export interface JournalStore {
+  readonly filePath: string;
+  load(): Promise<JournalSnapshot>;
+  recordBeforeChange<TPrev, TNext>(input: {
+    kind: JournalEntryKind;
+    subjectId: string;
+    label: string;
+    previous: TPrev;
+    applied: TNext;
+  }): Promise<JournalEntry<TPrev, TNext>>;
+  markReverted(id: string): Promise<void>;
+  markFailed(id: string, errorMessage: string): Promise<void>;
+  listPending(): Promise<JournalEntry[]>;
+  revertEntry(id: string, reverter: (entry: JournalEntry) => Promise<void>): Promise<boolean>;
+  revertAll(
+    reverter: (entry: JournalEntry) => Promise<void>,
+  ): Promise<{ reverted: string[]; failed: Array<{ id: string; error: string }> }>;
+}
+
+function isValidEntry(value: unknown): value is JournalEntry {
+  if (!value || typeof value !== 'object') return false;
+  const e = value as Record<string, unknown>;
+  return (
+    typeof e.id === 'string' &&
+    (e.kind === 'registry' || e.kind === 'power' || e.kind === 'tweak') &&
+    typeof e.subjectId === 'string' &&
+    typeof e.label === 'string' &&
+    typeof e.timestamp === 'string' &&
+    (e.status === 'pending' || e.status === 'reverted' || e.status === 'failed')
+  );
+}
+
+function isValidSnapshot(value: unknown): value is JournalSnapshot {
+  if (!value || typeof value !== 'object') return false;
+  const s = value as Record<string, unknown>;
+  return s.schemaVersion === 1 && Array.isArray(s.entries) && s.entries.every(isValidEntry);
+}
+
+async function renameWithRetry(src: string, dst: string, attempts = 4): Promise<void> {
+  let lastErr: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      await fs.rename(src, dst);
+      return;
+    } catch (err: unknown) {
+      lastErr = err;
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25 * (i + 1)));
+    }
+  }
+  throw lastErr;
+}
+
+async function writeAtomicJson(filePath: string, data: JournalSnapshot): Promise<void> {
+  const dir = path.dirname(filePath);
+  await fs.mkdir(dir, { recursive: true });
+  const tmpName = `${path.basename(filePath)}.tmp.${process.pid}.${crypto.randomBytes(6).toString('hex')}`;
+  const tmpPath = path.join(dir, tmpName);
+  const payload = JSON.stringify(data, null, 2) + '\n';
+
+  let handle: fs.FileHandle | null = null;
+  try {
+    handle = await fs.open(tmpPath, 'w', 0o600);
+    await handle.writeFile(payload, 'utf8');
+    await handle.sync();
+    await handle.close();
+    handle = null;
+    await renameWithRetry(tmpPath, filePath);
+  } catch (err) {
+    if (handle) {
+      await handle.close().catch(() => undefined);
+    }
+    await fs.unlink(tmpPath).catch(() => undefined);
+    throw err;
+  }
+}
+
+export function getDefaultJournalPath(): string {
+  const appData = process.env.APPDATA;
+  if (!appData) {
+    throw new Error('APPDATA environment variable is not set.');
+  }
+  return path.join(appData, 'BoostDeck', 'journal.json');
+}
+
+export function createJournalStore(filePath?: string): JournalStore {
+  const resolvedPath = filePath ?? getDefaultJournalPath();
+
+  const load = async (): Promise<JournalSnapshot> => {
+    let raw: string;
+    try {
+      raw = await fs.readFile(resolvedPath, 'utf8');
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return { schemaVersion: 1, entries: [] };
+      }
+      throw err;
+    }
+
+    try {
+      const parsed: unknown = JSON.parse(raw.replace(/^\uFEFF/, ''));
+      if (isValidSnapshot(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Fall through to quarantine recovery below.
+    }
+
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backupName = `journal.corrupt.${stamp}.json`;
+    const backupPath = path.join(path.dirname(resolvedPath), backupName);
+    await renameWithRetry(resolvedPath, backupPath).catch(() => undefined);
+
+    const recovered: JournalSnapshot = {
+      schemaVersion: 1,
+      entries: [],
+      recoveredFromCorruptFile: backupName,
+    };
+    await writeAtomicJson(resolvedPath, recovered);
+    return recovered;
+  };
+
+  const recordBeforeChange = async <TPrev, TNext>(input: {
+    kind: JournalEntryKind;
+    subjectId: string;
+    label: string;
+    previous: TPrev;
+    applied: TNext;
+  }): Promise<JournalEntry<TPrev, TNext>> => {
+    const snapshot = await load();
+    const entry: JournalEntry<TPrev, TNext> = {
+      id: crypto.randomUUID(),
+      kind: input.kind,
+      subjectId: input.subjectId,
+      label: input.label,
+      timestamp: new Date().toISOString(),
+      previous: input.previous,
+      applied: input.applied,
+      status: 'pending',
+    };
+    snapshot.entries.push(entry);
+    await writeAtomicJson(resolvedPath, snapshot);
+    return entry;
+  };
+
+  const markReverted = async (id: string): Promise<void> => {
+    const snapshot = await load();
+    const target = snapshot.entries.find((e) => e.id === id);
+    if (!target) return;
+    target.status = 'reverted';
+    target.revertedAt = new Date().toISOString();
+    delete target.lastError;
+    await writeAtomicJson(resolvedPath, snapshot);
+  };
+
+  const markFailed = async (id: string, errorMessage: string): Promise<void> => {
+    const snapshot = await load();
+    const target = snapshot.entries.find((e) => e.id === id);
+    if (!target) return;
+    target.status = 'failed';
+    target.lastError = errorMessage;
+    await writeAtomicJson(resolvedPath, snapshot);
+  };
+
+  const listPending = async (): Promise<JournalEntry[]> => {
+    const snapshot = await load();
+    return snapshot.entries.filter((e) => e.status === 'pending' || e.status === 'failed');
+  };
+
+  const revertEntry = async (
+    id: string,
+    reverter: (entry: JournalEntry) => Promise<void>,
+  ): Promise<boolean> => {
+    const snapshot = await load();
+    const entry = snapshot.entries.find((e) => e.id === id);
+    if (!entry || entry.status === 'reverted') {
+      return false;
+    }
+    try {
+      await reverter(entry);
+      await markReverted(id);
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      await markFailed(id, msg);
+      throw err;
+    }
+  };
+
+  const revertAll = async (
+    reverter: (entry: JournalEntry) => Promise<void>,
+  ): Promise<{ reverted: string[]; failed: Array<{ id: string; error: string }> }> => {
+    const pending = [...(await listPending())].reverse();
+    const reverted: string[] = [];
+    const failed: Array<{ id: string; error: string }> = [];
+
+    for (const entry of pending) {
+      try {
+        await reverter(entry);
+        await markReverted(entry.id);
+        reverted.push(entry.id);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        await markFailed(entry.id, msg);
+        failed.push({ id: entry.id, error: msg });
+      }
+    }
+
+    return { reverted, failed };
+  };
+
+  return {
+    filePath: resolvedPath,
+    load,
+    recordBeforeChange,
+    markReverted,
+    markFailed,
+    listPending,
+    revertEntry,
+    revertAll,
+  };
+}
