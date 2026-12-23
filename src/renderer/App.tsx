@@ -1,0 +1,357 @@
+import { useCallback, useEffect } from 'react';
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Activity,
+  Archive,
+  Compass,
+  Gamepad2,
+  HardDrive,
+  LayoutGrid,
+  SlidersHorizontal,
+  Trash2,
+  Wrench,
+} from 'lucide-react';
+import { WindowChrome, type NavRouteId } from './components/WindowChrome';
+import { CommandPalette } from './components/CommandPalette';
+import { StyleTilePreview } from './previews/StyleTilePreview';
+import { BoostPreview } from './previews/BoostPreview';
+import { BackgroundPreview } from './previews/BackgroundPreview';
+import { PlaceholderPage } from './pages/PlaceholderPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { useAppStore } from './store/useAppStore';
+
+const ROUTE_PATHS: Record<NavRouteId, string> = {
+  boost: '/',
+  background: '/background',
+  library: '/library',
+  clean: '/clean',
+  fix: '/fix',
+  tweaks: '/tweaks',
+  diagnose: '/diagnose',
+  vault: '/vault',
+  storage: '/storage',
+  arcade: '/arcade',
+  discover: '/discover',
+  settings: '/settings',
+  'style-tile': '/style-tile',
+};
+
+function pathnameToNav(pathname: string): NavRouteId {
+  if (pathname === '/background' || pathname === '/preview/background') return 'background';
+  if (pathname === '/library') return 'library';
+  if (pathname === '/clean') return 'clean';
+  if (pathname === '/fix') return 'fix';
+  if (pathname === '/tweaks') return 'tweaks';
+  if (pathname === '/diagnose') return 'diagnose';
+  if (pathname === '/vault') return 'vault';
+  if (pathname === '/storage') return 'storage';
+  if (pathname === '/arcade') return 'arcade';
+  if (pathname === '/discover') return 'discover';
+  if (pathname === '/settings') return 'settings';
+  if (pathname === '/style-tile' || pathname === '/preview/style-tile') return 'style-tile';
+  return 'boost';
+}
+
+function AppShell() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const theme = useAppStore((s) => s.theme);
+  const setTheme = useAppStore((s) => s.setTheme);
+  const toggleTheme = useAppStore((s) => s.toggleTheme);
+  const commandPaletteOpen = useAppStore((s) => s.commandPaletteOpen);
+  const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
+  const showDiscover = useAppStore((s) => s.showDiscover);
+  const setShowDiscover = useAppStore((s) => s.setShowDiscover);
+  const versionInfo = useAppStore((s) => s.versionInfo);
+  const setVersionInfo = useAppStore((s) => s.setVersionInfo);
+  const elevation = useAppStore((s) => s.elevation);
+  const setElevation = useAppStore((s) => s.setElevation);
+
+  const loadIpcInfo = useCallback(() => {
+    const bridge = window.boostdeck;
+    if (!bridge) {
+      setVersionInfo(null);
+      setElevation({ isAdmin: false, checkedBy: 'unknown', detail: 'IPC bridge unavailable' });
+      return;
+    }
+    bridge.app
+      .getVersion()
+      .then((info) => setVersionInfo(info))
+      .catch(() => setVersionInfo(null));
+    bridge.app
+      .getElevationStatus()
+      .then((status) => setElevation(status))
+      .catch(() => setElevation({ isAdmin: false, checkedBy: 'unknown' }));
+  }, [setElevation, setVersionInfo]);
+
+  useEffect(() => {
+    loadIpcInfo();
+  }, [loadIpcInfo]);
+
+  // Honor query-string theme/capture/palette params for deterministic review captures.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const themeParam = params.get('theme');
+    if (themeParam === 'dark' || themeParam === 'light') {
+      document.documentElement.setAttribute('data-theme', themeParam);
+      setTheme(themeParam);
+    }
+    if (params.get('capture') === '1') {
+      document.documentElement.setAttribute('data-capture', '1');
+    } else {
+      document.documentElement.removeAttribute('data-capture');
+    }
+    if (params.get('palette') === '1') {
+      setCommandPaletteOpen(true);
+    } else if (params.get('capture') === '1') {
+      setCommandPaletteOpen(false);
+    }
+  }, [location.search, setCommandPaletteOpen, setTheme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  // Global Ctrl+K shortcut for command palette.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen(!useAppStore.getState().commandPaletteOpen);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [setCommandPaletteOpen]);
+
+  const activeRoute = pathnameToNav(location.pathname);
+  const boostStateParam = new URLSearchParams(location.search).get('state');
+  const boostState =
+    boostStateParam === 'active' || boostStateParam === 'applying' ? boostStateParam : 'idle';
+
+  const handleSelectRoute = useCallback(
+    (route: NavRouteId) => {
+      void navigate(ROUTE_PATHS[route]);
+    },
+    [navigate],
+  );
+
+  return (
+    <>
+      <WindowChrome
+        activeRoute={activeRoute}
+        onSelectRoute={handleSelectRoute}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        showDiscover={showDiscover}
+        isAdmin={elevation ? elevation.isAdmin : null}
+      >
+        <Routes>
+          <Route path="/" element={<BoostPreview key={boostState} initialState={boostState} />} />
+          <Route
+            path="/preview/boost"
+            element={<BoostPreview key={boostState} initialState={boostState} />}
+          />
+          <Route path="/background" element={<BackgroundPreview />} />
+          <Route path="/preview/background" element={<BackgroundPreview />} />
+
+          <Route
+            path="/library"
+            element={
+              <PlaceholderPage
+                title="Game Library"
+                phase="Phase 5"
+                icon={LayoutGrid}
+                summary="One unified library across PC launchers plus per-game priority profiles."
+                scopeNotes={[
+                  'Detects installed games from Steam, Epic, Xbox app, EA App, Ubisoft Connect, Roblox, GOG Galaxy, and manual .exe additions.',
+                  'Per-game profiles: launch priority, permanent IFEO PerfOptions priority, boost-on-launch, and launch options.',
+                  'Steam userdata folder shortcuts and steam://validate/<appid> verification.',
+                ]}
+                guardrail="Only PerfOptions (CpuPriorityClass) is ever written for IFEO priorities — never any debugger value, never game memory hooks."
+                onGoToBoost={() => handleSelectRoute('boost')}
+              />
+            }
+          />
+          <Route
+            path="/clean"
+            element={
+              <PlaceholderPage
+                title="Clean"
+                phase="Phase 4"
+                icon={Trash2}
+                summary="Gaming launcher and GPU shader cache cleanup with mandatory preview."
+                scopeNotes={[
+                  'Windows temp, DirectX shader cache, NVIDIA/AMD/Intel shader caches, and launcher caches.',
+                  'Scan sizes first → tick groups → dry-run preview list → delete inside allowlisted roots only.',
+                  'Offers Recycle Bin where possible and reports total reclaimed bytes.',
+                ]}
+                guardrail="Never touches browsers, Documents, Desktop, or any path denied by privacyGuard.ts."
+                onGoToBoost={() => handleSelectRoute('boost')}
+              />
+            }
+          />
+          <Route
+            path="/fix"
+            element={
+              <PlaceholderPage
+                title="Game Fixer"
+                phase="Phase 5"
+                icon={Wrench}
+                summary="Readable JSON fix recipes for games, launchers, and custom .exe targets."
+                scopeNotes={[
+                  'Steps include per-game shader cache clear, backed-up config reset, verify files, run-as-admin, and fullscreen optimization toggle.',
+                  'Checks Visual C++ / DirectX runtimes and firewall rules without downloading untrusted binaries.',
+                  '"Attempt all fixes" logs every step and backs up changed files first.',
+                ]}
+                guardrail="Every recipe path is verified against privacyGuard.ts by automated unit tests."
+                onGoToBoost={() => handleSelectRoute('boost')}
+              />
+            }
+          />
+          <Route
+            path="/tweaks"
+            element={
+              <PlaceholderPage
+                title="Tweaks"
+                phase="Phase 6"
+                icon={SlidersHorizontal}
+                summary="Reversible Windows gaming settings with risk chips and reboot indicators."
+                scopeNotes={[
+                  'Game Mode and pointer precision land end-to-end in Phase 1.',
+                  'Hardware GPU scheduling (only if supported), Xbox Game Bar/background capture, fullscreen optimizations, and power plan.',
+                  'Medium/high-risk changes always show a confirm dialog detailing exact modifications.',
+                ]}
+                guardrail="Every tweak implements detect(), apply(), and revert() and journals its previous value before editing."
+                onGoToBoost={() => handleSelectRoute('boost')}
+              />
+            }
+          />
+          <Route
+            path="/diagnose"
+            element={
+              <PlaceholderPage
+                title="Diagnose"
+                phase="Phase 6"
+                icon={Activity}
+                summary="PC health check, live sparklines, network diagnostics, and active game connections."
+                scopeNotes={[
+                  'PC Health: game-drive free space, RAM/temps, power plan, Game Mode, startup count, GPU driver & pending Windows Update status (view only).',
+                  'Network: ping, jitter, packet loss to editable hosts, DNS flush, and Winsock reset (with confirm + reboot note).',
+                  'Active server connections for a selected running game (local view only, never saved or sent).',
+                ]}
+                guardrail='Missing sensors display "not available" — no fabricated telemetry.'
+                onGoToBoost={() => handleSelectRoute('boost')}
+              />
+            }
+          />
+          <Route
+            path="/vault"
+            element={
+              <PlaceholderPage
+                title="Vault"
+                phase="Phase 7"
+                icon={Archive}
+                summary="Back up and restore game saves and configs to timestamped zip archives."
+                scopeNotes={[
+                  'Browse known save/config locations per game and choose your own backup destination.',
+                  'Restore previews exactly which files will be overwritten before proceeding.',
+                ]}
+                guardrail="Vault only copies folders you explicitly select for a specific game — it never deletes source files."
+                onGoToBoost={() => handleSelectRoute('boost')}
+              />
+            }
+          />
+          <Route
+            path="/storage"
+            element={
+              <PlaceholderPage
+                title="Game Storage"
+                phase="Phase 7"
+                icon={HardDrive}
+                summary="Installed game disk usage, last played date where known, and launcher uninstall links."
+                scopeNotes={[
+                  'Inspects size strictly inside detected game install folders.',
+                  'Hands uninstall off to the owning launcher cleanly.',
+                ]}
+                guardrail="Never scans personal folders or outside game installation directories."
+                onGoToBoost={() => handleSelectRoute('boost')}
+              />
+            }
+          />
+          <Route
+            path="/arcade"
+            element={
+              <PlaceholderPage
+                title="Arcade"
+                phase="Phase 7"
+                icon={Gamepad2}
+                summary="Original local-only idle mini game: build your dream rig."
+                scopeNotes={[
+                  'Performance Points earned from using the app, daily goals, achievements, and part shop.',
+                  'All art, names, and progress stay 100% local in %APPDATA%/BoostDeck/ with no leaderboard in v1.',
+                ]}
+                guardrail="Zero network requests, ads, or microtransactions — free forever."
+                onGoToBoost={() => handleSelectRoute('boost')}
+              />
+            }
+          />
+          <Route
+            path="/discover"
+            element={
+              <PlaceholderPage
+                title="Discover"
+                phase="Phase 7"
+                icon={Compass}
+                summary="Optional, off-by-default view of new releases and upcoming games."
+                scopeNotes={[
+                  'Hidden from the sidebar by default; toggle visibility in Settings.',
+                  'The only non-diagnostic network feature in BoostDeck.',
+                ]}
+                guardrail="No process names, game library data, or playtime are ever sent over the network."
+                onGoToBoost={() => handleSelectRoute('boost')}
+              />
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <SettingsPage
+                theme={theme}
+                onToggleTheme={toggleTheme}
+                showDiscover={showDiscover}
+                onToggleDiscover={setShowDiscover}
+                versionInfo={versionInfo}
+                elevation={elevation}
+                onRefreshIpc={loadIpcInfo}
+                onOpenStyleTile={() => handleSelectRoute('style-tile')}
+              />
+            }
+          />
+          <Route path="/style-tile" element={<StyleTilePreview theme={theme} />} />
+          <Route path="/preview/style-tile" element={<StyleTilePreview theme={theme} />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </WindowChrome>
+
+      <CommandPalette
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onNavigate={handleSelectRoute}
+        showDiscover={showDiscover}
+      />
+    </>
+  );
+}
+
+export function App() {
+  return (
+    <HashRouter>
+      <AppShell />
+    </HashRouter>
+  );
+}

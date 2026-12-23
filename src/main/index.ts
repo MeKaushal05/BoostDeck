@@ -1,0 +1,234 @@
+import { app, BrowserWindow, session } from 'electron';
+import path from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createMainWindow } from './window';
+import { registerIpcHandlers } from './ipc';
+
+let mainWindow: BrowserWindow | null = null;
+
+function buildCsp(devUrl: string | undefined): string {
+  if (devUrl) {
+    let origin = devUrl;
+    let wsOrigin = devUrl.replace(/^http/i, 'ws');
+    try {
+      const parsed = new URL(devUrl);
+      origin = parsed.origin;
+      wsOrigin = `${parsed.protocol === 'https:' ? 'wss:' : 'ws:'}//${parsed.host}`;
+    } catch {
+      // Fall back to strict policy if devUrl is invalid.
+    }
+    return [
+      `default-src 'self' ${origin}`,
+      `script-src 'self' 'unsafe-inline' ${origin}`,
+      `style-src 'self' 'unsafe-inline' ${origin}`,
+      `img-src 'self' data: ${origin}`,
+      `font-src 'self' data: ${origin}`,
+      `connect-src 'self' ${origin} ${wsOrigin}`,
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'none'",
+      "frame-ancestors 'none'",
+    ].join('; ');
+  }
+
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "style-src-attr 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+function installCspHeaders(): void {
+  const csp = buildCsp(process.env.ELECTRON_RENDERER_URL);
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [csp],
+      },
+    });
+  });
+}
+
+async function loadRenderer(win: BrowserWindow, hash = ''): Promise<void> {
+  const devUrl = process.env.ELECTRON_RENDERER_URL;
+  if (devUrl) {
+    const target = hash ? `${devUrl}#${hash}` : devUrl;
+    await win.loadURL(target);
+  } else {
+    await win.loadFile(path.join(__dirname, '../renderer/index.html'), {
+      hash: hash || undefined,
+    });
+  }
+}
+
+async function waitFrames(win: BrowserWindow, ms = 250): Promise<void> {
+  await win.webContents.executeJavaScript(
+    'document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))',
+  );
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function runGateACapture(outDir: string): Promise<void> {
+  await mkdir(outDir, { recursive: true });
+  const views = [
+    { id: 'style-tile', hash: '/preview/style-tile' },
+    { id: 'boost', hash: '/preview/boost' },
+    { id: 'background', hash: '/preview/background' },
+  ];
+  const themes: Array<'dark' | 'light'> = ['dark', 'light'];
+  const sizes = [
+    { width: 1100, height: 720, label: '1100x720' },
+    { width: 960, height: 620, label: '960x620' },
+  ];
+
+  const win = createMainWindow({
+    width: 1100,
+    height: 720,
+    show: false,
+    paintWhenInitiallyHidden: true,
+  });
+  mainWindow = win;
+  await loadRenderer(win);
+
+  const navigateHash = async (hash: string) => {
+    await win.webContents.executeJavaScript(`
+      window.location.hash = ${JSON.stringify(hash)};
+      document.querySelector('main')?.scrollTo(0, 0);
+    `);
+    await waitFrames(win, 180);
+  };
+
+  for (const size of sizes) {
+    win.setContentSize(size.width, size.height);
+    for (const theme of themes) {
+      for (const view of views) {
+        await navigateHash(`${view.hash}?theme=${theme}&capture=1`);
+        const image = await win.webContents.capturePage();
+        const fileName = `${view.id}_${theme}_${size.label}.png`;
+        await writeFile(path.join(outDir, fileName), image.toPNG());
+      }
+    }
+  }
+
+  // Capture Boost Active (dark + light) and Style Tile lower section at 1100x720.
+  win.setContentSize(1100, 720);
+  for (const theme of themes) {
+    await navigateHash(`/preview/boost?theme=${theme}&state=active&capture=1`);
+    const image = await win.webContents.capturePage();
+    await writeFile(path.join(outDir, `boost-active_${theme}_1100x720.png`), image.toPNG());
+  }
+  await navigateHash('/preview/style-tile?theme=dark&capture=1');
+  await win.webContents.executeJavaScript(
+    "const m = document.querySelector('main'); if (m) m.scrollTop = m.scrollHeight;",
+  );
+  await waitFrames(win, 150);
+  await writeFile(
+    path.join(outDir, 'style-tile-bottom_dark_1100x720.png'),
+    (await win.webContents.capturePage()).toPNG(),
+  );
+
+  win.destroy();
+  app.quit();
+}
+
+async function runShellCapture(outDir: string): Promise<void> {
+  await mkdir(outDir, { recursive: true });
+  const win = createMainWindow({
+    width: 1100,
+    height: 720,
+    show: false,
+    paintWhenInitiallyHidden: true,
+  });
+  mainWindow = win;
+  await loadRenderer(win);
+  await waitFrames(win, 300);
+
+  const navigateHash = async (hash: string) => {
+    await win.webContents.executeJavaScript(`
+      window.location.hash = ${JSON.stringify(hash)};
+      document.querySelector('main')?.scrollTo(0, 0);
+    `);
+    await waitFrames(win, 220);
+  };
+
+  const sizes = [
+    { width: 1100, height: 720, label: '1100x720' },
+    { width: 960, height: 620, label: '960x620' },
+  ];
+  const themes: Array<'dark' | 'light'> = ['dark', 'light'];
+  const routes: Array<[string, string]> = [
+    ['boost', '/'],
+    ['boost-active', '/?state=active'],
+    ['background', '/background'],
+    ['library', '/library'],
+    ['settings', '/settings'],
+  ];
+
+  for (const size of sizes) {
+    win.setContentSize(size.width, size.height);
+    for (const theme of themes) {
+      for (const [label, route] of routes) {
+        if (label === 'boost-active' && size.label === '960x620') continue;
+        const sep = route.includes('?') ? '&' : '?';
+        await navigateHash(`${route}${sep}theme=${theme}&capture=1`);
+        const fileName = `polish-${label}_${theme}_${size.label}.png`;
+        await writeFile(path.join(outDir, fileName), (await win.webContents.capturePage()).toPNG());
+      }
+    }
+  }
+
+  win.destroy();
+  app.quit();
+}
+
+const singleInstanceLock = app.requestSingleInstanceLock();
+if (!singleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(async () => {
+    installCspHeaders();
+    registerIpcHandlers(() => mainWindow);
+
+    const captureDir = !app.isPackaged ? process.env.BOOSTDECK_CAPTURE_DIR : undefined;
+    if (captureDir) {
+      if (process.env.BOOSTDECK_CAPTURE_SHELL === '1') {
+        await runShellCapture(captureDir);
+      } else {
+        await runGateACapture(captureDir);
+      }
+      return;
+    }
+
+    mainWindow = createMainWindow();
+    mainWindow.once('ready-to-show', () => {
+      mainWindow?.show();
+    });
+    mainWindow.on('closed', () => {
+      mainWindow = null;
+    });
+
+    await loadRenderer(mainWindow);
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit();
+    }
+  });
+}
