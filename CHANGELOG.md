@@ -21,5 +21,5 @@ All notable user-facing changes to BoostDeck will be documented here.
 - Dark and light themes with high-contrast text, chips, and dropdowns (`>= 4.5:1` WCAG AA)
 - `Ctrl+K` command palette to jump between screens and switch themes
 - Settings screen showing live app version, runtime details, and Administrator / Standard user privilege detection
-- Placeholder views for upcoming features (Library, Clean, Game Fixer, Diagnose, Vault, Storage, Arcade, and opt-in Discover)
+- Placeholder views for upcoming features (Library, Game Fixer, Diagnose, Vault, Storage, Arcade, and opt-in Discover)
 - Documentation for privacy and trust boundaries, safety notes, roadmap, contributing, and security reporting
