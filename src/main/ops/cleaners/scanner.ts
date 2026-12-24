@@ -181,8 +181,9 @@ export async function scanCleaners(
         continue;
       }
 
-      existingRoots.push(rootPath);
-      const stack: string[] = [rootPath];
+      const canonicalRootPath = rootStat.fullPath;
+      existingRoots.push(canonicalRootPath);
+      const stack: string[] = [canonicalRootPath];
 
       while (stack.length > 0) {
         const dir = stack.pop()!;
@@ -229,7 +230,7 @@ export async function scanCleaners(
 
           eligibleFiles.push({
             filePath: child.fullPath,
-            rootPath,
+            rootPath: canonicalRootPath,
             size: child.size,
             mtimeMs: child.mtimeMs,
             ctimeMs: child.ctimeMs,

@@ -625,14 +625,24 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
     },
     async lstatEntry(targetPath: string): Promise<GuardedDirEntry | null> {
       const safe = await assertPathAllowed(targetPath, 'list');
+      const raw = path.resolve(stripExtendedPrefix(targetPath));
       try {
+        // Check the original (un-resolved) entry too so a junction/symlink root is still flagged
+        // even when its target passes privacyGuard, without misflagging 8.3 short directory names.
+        let rawIsSymlink = false;
+        try {
+          const rawStat = await fs.lstat(raw);
+          rawIsSymlink = rawStat.isSymbolicLink();
+        } catch {
+          rawIsSymlink = false;
+        }
         const st = await fs.lstat(safe);
         return {
           name: path.basename(safe),
           fullPath: safe,
           isFile: st.isFile(),
           isDirectory: st.isDirectory(),
-          isSymbolicLink: st.isSymbolicLink(),
+          isSymbolicLink: rawIsSymlink || st.isSymbolicLink(),
           size: st.size,
           mtimeMs: st.mtimeMs,
           ctimeMs: st.ctimeMs,

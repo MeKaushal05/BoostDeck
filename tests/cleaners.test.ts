@@ -404,4 +404,82 @@ describe('cleaners security and safety rules', () => {
     }
     expect(await fs.readFile(lockedFile, 'utf8')).toBe('busy');
   });
+
+  it('refuses a junction used as an allowlisted root and aligns canonicalized root paths', async () => {
+    const base = await makeTempDir();
+    const realCache = path.join(base, 'RealCache');
+    await fs.mkdir(realCache, { recursive: true });
+    const filePath = path.join(realCache, 'item.tmp');
+    await fs.writeFile(filePath, 'ok', 'utf8');
+
+    const rootJunction = path.join(base, 'JunctionRoot');
+    await fs.symlink(realCache, rootJunction, 'junction');
+
+    const guard = createPrivacyGuard();
+    const manifest: CleanersManifest = {
+      schemaVersion: 1,
+      cleaners: [
+        {
+          id: 'test-root',
+          name: 'Test Root',
+          group: 'Windows',
+          description: '',
+          roots: ['%TEMP%'],
+          patterns: ['*'],
+          minAgeDays: 0,
+          blockedWhileRunning: [],
+          blockedWhileAnyGameRunning: false,
+          verifiedOnMachine: true,
+          risk: 'low',
+          rebuildNote: '',
+        },
+      ],
+      skippedMixedFolders: [],
+    };
+
+    const junctionScan = await scanCleaners({
+      manifest,
+      env: { TEMP: rootJunction },
+      guard,
+      runningExesFn: async () => new Set(),
+    });
+    expect(junctionScan.result.cleaners[0].status).toBe('skipped');
+    expect(junctionScan.result.cleaners[0].skippedSymlinkCount).toBe(1);
+    expect(junctionScan.result.cleaners[0].eligibleFileCount).toBe(0);
+
+    // Simulate an 8.3 short-path root whose lstatEntry/listDirEntries resolve to realCache.
+    const shortAlias = path.join(base, 'REALCA~1');
+    const aliasGuard = {
+      ...guard,
+      async lstatEntry(target: string) {
+        if (target === shortAlias) {
+          return guard.lstatEntry(realCache);
+        }
+        return guard.lstatEntry(target);
+      },
+    };
+    const aliasScan = await scanCleaners({
+      manifest,
+      env: { TEMP: shortAlias },
+      guard: aliasGuard,
+      runningExesFn: async () => new Set(),
+    });
+    expect(aliasScan.result.cleaners[0].status).toBe('ready');
+    expect(aliasScan.result.cleaners[0].roots[0].toLowerCase()).toBe(realCache.toLowerCase());
+    const cleaned = await executeClean({
+      cleanerIds: ['test-root'],
+      confirmed: true,
+      snapshot: aliasScan,
+      guard,
+      logStore: createCleanLogStore({
+        filePath: path.join(base, 'clean-log.json'),
+        guard,
+      }),
+      runningExesFn: async () => new Set(),
+    });
+    expect(cleaned.status).toBe('completed');
+    if (cleaned.status === 'completed') {
+      expect(cleaned.log.totalDeletedCount).toBe(1);
+    }
+  });
 });
