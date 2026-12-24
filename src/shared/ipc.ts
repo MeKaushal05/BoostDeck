@@ -127,6 +127,13 @@ export type ProcessCategory =
 
 export type BackgroundRule = 'leave' | 'lower_priority' | 'close_reopen' | 'keep_off_startup';
 
+export interface ProcessIdentityDto {
+  pid: number;
+  exe: string;
+  executablePath?: string;
+  startTimeTicks?: string;
+}
+
 export interface RunningProcessDto {
   exe: string;
   name: string;
@@ -137,6 +144,8 @@ export interface RunningProcessDto {
   cpuPct: number;
   pid: number;
   pids: number[];
+  identities: ProcessIdentityDto[];
+  hasWindow: boolean;
   instanceCount: number;
   threads: number;
   pathHint?: string;

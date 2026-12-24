@@ -27,13 +27,17 @@ export async function revertAnyJournalEntry(
   } = {},
 ): Promise<RevertTweakResponse> {
   const journal = options.journal ?? createJournalStore();
+  await journal.expirePostRebootEntries();
   const snapshot = await journal.load();
   const entry = snapshot.entries.find((e) => e.id === entryId);
-  if (!entry || entry.status === 'reverted') {
+  if (!entry || entry.status === 'reverted' || entry.status === 'expired') {
     return {
       status: 'already-reverted',
       entryId,
-      message: 'This change has already been reverted.',
+      message:
+        entry?.status === 'expired'
+          ? (entry.expiredReason ?? 'Expired after reboot.')
+          : 'This change has already been reverted.',
     };
   }
 

@@ -1,4 +1,4 @@
-import type { RunningProcessDto } from '@shared/ipc';
+import type { ProcessIdentityDto, RunningProcessDto } from '@shared/ipc';
 import { evaluateProcessLock, normalizeExeKey } from '../background/locked';
 import { runInternalPowerShell, type ExecRunner } from '../exec';
 
@@ -10,8 +10,9 @@ export interface MemoryTrimResult {
 
 /**
  * Requests Windows to trim working-set pages strictly for unlocked, non-game
- * background executables that the user explicitly ticked. Windows may page
- * trimmed memory back in whenever those apps become active again.
+ * background executables that the user explicitly ticked. Re-verifies process
+ * identity (exe name, path, and start time) before every trim call to guard
+ * against PID reuse. Windows may page trimmed memory back in on demand.
  */
 export async function trimTickedProcesses(
   processes: readonly RunningProcessDto[],
@@ -40,23 +41,43 @@ export async function trimTickedProcesses(
       continue;
     }
 
+    const identityByPid = new Map<number, ProcessIdentityDto>();
+    for (const id of proc.identities ?? []) {
+      identityByPid.set(id.pid, id);
+    }
+
     for (const pid of proc.pids) {
       if (evaluateProcessLock(exeKey, { pid, category: proc.category }).locked) continue;
+      const identity = identityByPid.get(pid);
+      const env: Record<string, string> = {
+        BOOSTDECK_TARGET_PID: String(pid),
+        BOOSTDECK_EXPECTED_EXE: identity?.exe || exeKey,
+      };
+      const expPath = identity?.executablePath || proc.pathHint;
+      if (expPath) env.BOOSTDECK_EXPECTED_PATH = expPath;
+      if (identity?.startTimeTicks) env.BOOSTDECK_EXPECTED_START_TICKS = identity.startTimeTicks;
+
       try {
         const res = await runInternalPowerShell(
           'trimProcessWorkingSet',
-          {
-            timeoutMs: 6000,
-            env: { BOOSTDECK_TARGET_PID: String(pid) },
-          },
+          { timeoutMs: 6000, env },
           exec,
         );
         if (res.dryRun || !res.stdout.trim()) continue;
         const parsed = JSON.parse(res.stdout.trim()) as {
           ok?: boolean;
+          skipped?: boolean;
+          reason?: string;
           beforeBytes?: number;
           afterBytes?: number;
         };
+        if (parsed.skipped || parsed.ok === false) {
+          result.skipped.push({
+            exe: exeKey,
+            reason: parsed.reason ?? `PID ${pid} identity changed; skipped`,
+          });
+          continue;
+        }
         const freed = Math.max(0, (parsed.beforeBytes ?? 0) - (parsed.afterBytes ?? 0));
         result.trimmed.push({ exe: exeKey, name: proc.name, pid, freedBytes: freed });
         result.totalFreedBytes += freed;

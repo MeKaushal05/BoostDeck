@@ -12,7 +12,7 @@ A free, open-source, gaming-focused Windows 10/11 utility that lets you see what
 
 ![Boost screen in light theme](docs/images/boost-light.png)
 
-_Boost screenshots show live system data. The Background Manager screenshot shows representative sample rows._
+_Screenshots use the built-in sample dataset._
 
 ## Features
 

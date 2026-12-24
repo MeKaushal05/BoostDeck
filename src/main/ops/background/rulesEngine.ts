@@ -1,4 +1,8 @@
-import type { BackgroundRulePreviewItemDto, RunningProcessDto } from '@shared/ipc';
+import type {
+  BackgroundRulePreviewItemDto,
+  ProcessIdentityDto,
+  RunningProcessDto,
+} from '@shared/ipc';
 import { runInternalPowerShell, type ExecRunner } from '../exec';
 import { createJournalStore, type JournalEntry, type JournalStore } from '../journal';
 import { getDefaultPrivacyGuard, type PrivacyGuard } from '../privacyGuard';
@@ -10,6 +14,8 @@ export interface PriorityJournalPrevious {
   exe: string;
   name: string;
   priorityClass: string;
+  executablePath?: string;
+  startTimeTicks?: string;
 }
 
 export interface ClosedAppJournalPrevious {
@@ -36,6 +42,26 @@ function describeRuleAction(rule: string, forceClose: boolean): string {
   }
   if (rule === 'keep_off_startup') return 'Managed in Startup tab (stays running this session)';
   return 'Leave alone';
+}
+
+function identityEnvFor(
+  identity: ProcessIdentityDto | undefined,
+  exeKey: string,
+  pid: number,
+  fallbackPath?: string,
+): Record<string, string> {
+  const env: Record<string, string> = {
+    BOOSTDECK_TARGET_PID: String(pid),
+    BOOSTDECK_EXPECTED_EXE: identity?.exe || exeKey,
+  };
+  const expPath = identity?.executablePath || fallbackPath;
+  if (expPath) {
+    env.BOOSTDECK_EXPECTED_PATH = expPath;
+  }
+  if (identity?.startTimeTicks) {
+    env.BOOSTDECK_EXPECTED_START_TICKS = identity.startTimeTicks;
+  }
+  return env;
 }
 
 export function buildRulesPreview(
@@ -100,38 +126,83 @@ export async function applyBackgroundRules(
       continue;
     }
 
+    const identityByPid = new Map<number, ProcessIdentityDto>();
+    for (const id of proc.identities ?? []) {
+      identityByPid.set(id.pid, id);
+    }
+
     if (saved.rule === 'lower_priority') {
       const loweredPids: number[] = [];
       for (const pid of proc.pids) {
         if (evaluateProcessLock(exeKey, { pid, category: proc.category }).locked) continue;
+        const identity = identityByPid.get(pid);
         try {
-          const entry = await journal.recordBeforeChange<
-            PriorityJournalPrevious,
-            { priorityClass: string }
-          >({
-            kind: 'priority',
-            subjectId: `${exeKey}:${pid}`,
-            label: `Priority: ${proc.name}`,
-            previous: {
-              pid,
-              exe: exeKey,
-              name: proc.name,
-              priorityClass: proc.priorityClass ?? 'Normal',
-            },
-            applied: { priorityClass: 'BelowNormal' },
-          });
-          await runInternalPowerShell(
+          const idEnv = identityEnvFor(identity, exeKey, pid, proc.pathHint);
+          const res = await runInternalPowerShell(
             'setProcessPriority',
             {
               timeoutMs: 6000,
               env: {
-                BOOSTDECK_TARGET_PID: String(pid),
+                ...idEnv,
                 BOOSTDECK_PRIORITY_CLASS: 'BelowNormal',
               },
             },
             options.exec,
           );
-          summary.entryIds.push(entry.id);
+          if (!res.dryRun && res.stdout.trim()) {
+            const parsed = JSON.parse(res.stdout.trim()) as {
+              ok?: boolean;
+              skipped?: boolean;
+              reason?: string;
+              previous?: string;
+              executablePath?: string;
+              startTimeTicks?: string;
+            };
+            if (parsed.skipped || parsed.ok === false) {
+              summary.skipped.push({
+                exe: exeKey,
+                reason: parsed.reason ?? 'PID identity changed; skipped',
+              });
+              continue;
+            }
+            const entry = await journal.recordBeforeChange<
+              PriorityJournalPrevious,
+              { priorityClass: string }
+            >({
+              kind: 'priority',
+              subjectId: `${exeKey}:${pid}`,
+              label: `Priority: ${proc.name}`,
+              previous: {
+                pid,
+                exe: exeKey,
+                name: proc.name,
+                priorityClass: parsed.previous || proc.priorityClass || 'Normal',
+                executablePath: parsed.executablePath || identity?.executablePath,
+                startTimeTicks: parsed.startTimeTicks || identity?.startTimeTicks,
+              },
+              applied: { priorityClass: 'BelowNormal' },
+            });
+            summary.entryIds.push(entry.id);
+          } else {
+            const entry = await journal.recordBeforeChange<
+              PriorityJournalPrevious,
+              { priorityClass: string }
+            >({
+              kind: 'priority',
+              subjectId: `${exeKey}:${pid}`,
+              label: `Priority: ${proc.name}`,
+              previous: {
+                pid,
+                exe: exeKey,
+                name: proc.name,
+                priorityClass: proc.priorityClass ?? 'Normal',
+                executablePath: identity?.executablePath,
+                startTimeTicks: identity?.startTimeTicks,
+              },
+              applied: { priorityClass: 'BelowNormal' },
+            });
+            summary.entryIds.push(entry.id);
+          }
           loweredPids.push(pid);
         } catch (err) {
           summary.errors.push(
@@ -154,18 +225,20 @@ export async function applyBackgroundRules(
 
       let closedAny = false;
       let usedForce = false;
+      let anyMismatch = false;
 
-      // Graceful close first on the primary PID (then remaining PIDs if still running).
       const targetPids = [proc.pid, ...proc.pids.filter((p) => p !== proc.pid)];
       for (const pid of targetPids) {
         if (evaluateProcessLock(exeKey, { pid, category: proc.category }).locked) continue;
+        const identity = identityByPid.get(pid);
+        const idEnv = identityEnvFor(identity, exeKey, pid, proc.pathHint);
         try {
           const gracefulRes = await runInternalPowerShell(
             'closeProcessGraceful',
             {
               timeoutMs: 12_000,
               env: {
-                BOOSTDECK_TARGET_PID: String(pid),
+                ...idEnv,
                 BOOSTDECK_WAIT_MS: waitMs,
               },
             },
@@ -173,31 +246,62 @@ export async function applyBackgroundRules(
           );
 
           let exited = false;
+          let skippedMismatch = false;
           if (gracefulRes.dryRun) {
             exited = true;
           } else if (gracefulRes.stdout.trim()) {
             const parsed = JSON.parse(gracefulRes.stdout.trim()) as {
               exited?: boolean;
+              skipped?: boolean;
+              reason?: string;
               executablePath?: string | null;
             };
-            exited = Boolean(parsed.exited);
-            if (!safeExePath && parsed.executablePath?.toLowerCase().endsWith('.exe')) {
-              const check = await guard.checkPath(parsed.executablePath, 'read');
-              if (check.allowed) safeExePath = parsed.executablePath;
+            if (parsed.skipped) {
+              skippedMismatch = true;
+              anyMismatch = true;
+              summary.skipped.push({
+                exe: exeKey,
+                reason: parsed.reason ?? 'PID identity changed; skipped',
+              });
+            } else {
+              exited = Boolean(parsed.exited);
+              if (!safeExePath && parsed.executablePath?.toLowerCase().endsWith('.exe')) {
+                const check = await guard.checkPath(parsed.executablePath, 'read');
+                if (check.allowed) safeExePath = parsed.executablePath;
+              }
             }
           }
 
+          if (skippedMismatch) continue;
+
           if (!exited && saved.forceClose) {
-            await runInternalPowerShell(
+            const forceRes = await runInternalPowerShell(
               'forceCloseProcess',
               {
                 timeoutMs: 8000,
-                env: { BOOSTDECK_TARGET_PID: String(pid) },
+                env: idEnv,
               },
               options.exec,
             );
-            exited = true;
-            usedForce = true;
+            if (!forceRes.dryRun && forceRes.stdout.trim()) {
+              const fParsed = JSON.parse(forceRes.stdout.trim()) as {
+                exited?: boolean;
+                skipped?: boolean;
+                reason?: string;
+              };
+              if (fParsed.skipped) {
+                anyMismatch = true;
+                summary.skipped.push({
+                  exe: exeKey,
+                  reason: fParsed.reason ?? 'PID identity changed; skipped force close',
+                });
+                continue;
+              }
+              exited = Boolean(fParsed.exited);
+            } else {
+              exited = true;
+            }
+            if (exited) usedForce = true;
           }
 
           if (exited) {
@@ -233,7 +337,7 @@ export async function applyBackgroundRules(
           executablePath: safeExePath,
           forced: usedForce,
         });
-      } else {
+      } else if (!anyMismatch) {
         summary.skipped.push({
           exe: exeKey,
           reason: saved.forceClose
@@ -256,21 +360,28 @@ export async function revertBackgroundJournalEntry(
   if (entry.kind === 'priority') {
     const prev = entry.previous as PriorityJournalPrevious;
     const validClass = prev.priorityClass === 'BelowNormal' ? 'BelowNormal' : 'Normal';
+    const env: Record<string, string> = {
+      BOOSTDECK_TARGET_PID: String(prev.pid),
+      BOOSTDECK_PRIORITY_CLASS: validClass,
+      BOOSTDECK_EXPECTED_EXE: prev.exe,
+    };
+    if (prev.executablePath) env.BOOSTDECK_EXPECTED_PATH = prev.executablePath;
+    if (prev.startTimeTicks) env.BOOSTDECK_EXPECTED_START_TICKS = prev.startTimeTicks;
+
     try {
-      await runInternalPowerShell(
+      const res = await runInternalPowerShell(
         'setProcessPriority',
-        {
-          timeoutMs: 6000,
-          env: {
-            BOOSTDECK_TARGET_PID: String(prev.pid),
-            BOOSTDECK_PRIORITY_CLASS: validClass,
-          },
-        },
+        { timeoutMs: 6000, env },
         options.exec,
       );
+      if (!res.dryRun && res.stdout.trim()) {
+        const parsed = JSON.parse(res.stdout.trim()) as { skipped?: boolean; reason?: string };
+        if (parsed.skipped) {
+          return { note: `Skipped restoring priority for ${prev.name}: ${parsed.reason}.` };
+        }
+      }
       return { note: `Priority restored for ${prev.name}.` };
     } catch {
-      // Process may already have exited; treat restore cleanly.
       return { note: `${prev.name} is no longer running.` };
     }
   }
@@ -292,7 +403,7 @@ export async function revertBackgroundJournalEntry(
       },
       options.exec,
     );
-    return { note: `Reopened ${prev.name}.` };
+    return { note: `Reopened ${prev.name} at standard user level.` };
   }
 
   throw new Error(`Unsupported background journal entry kind: ${entry.kind}`);

@@ -238,6 +238,8 @@ describe('rulesEngine execution and safety', () => {
         cpuPct: 1,
         pid: 1001,
         pids: [1001],
+        identities: [{ pid: 1001, exe: 'msmpeng.exe', startTimeTicks: '100' }],
+        hasWindow: false,
         instanceCount: 1,
         threads: 5,
         locked: true,
@@ -255,6 +257,15 @@ describe('rulesEngine execution and safety', () => {
         cpuPct: 0.5,
         pid: 2001,
         pids: [2001],
+        identities: [
+          {
+            pid: 2001,
+            exe: 'graceful.exe',
+            executablePath: 'C:\\Apps\\TestApp.exe',
+            startTimeTicks: '2001',
+          },
+        ],
+        hasWindow: true,
         instanceCount: 1,
         threads: 3,
         locked: false,
@@ -271,6 +282,15 @@ describe('rulesEngine execution and safety', () => {
         cpuPct: 0.5,
         pid: 2002,
         pids: [2002],
+        identities: [
+          {
+            pid: 2002,
+            exe: 'stuck_noforce.exe',
+            executablePath: 'C:\\Apps\\Stuck.exe',
+            startTimeTicks: '2002',
+          },
+        ],
+        hasWindow: true,
         instanceCount: 1,
         threads: 2,
         locked: false,
@@ -287,6 +307,15 @@ describe('rulesEngine execution and safety', () => {
         cpuPct: 0.5,
         pid: 2003,
         pids: [2003],
+        identities: [
+          {
+            pid: 2003,
+            exe: 'stuck_force.exe',
+            executablePath: 'C:\\Apps\\Stubborn.exe',
+            startTimeTicks: '2003',
+          },
+        ],
+        hasWindow: true,
         instanceCount: 1,
         threads: 2,
         locked: false,
@@ -329,6 +358,104 @@ describe('rulesEngine execution and safety', () => {
       .filter((c) => c.env?.BOOSTDECK_TARGET_PID && !c.env?.BOOSTDECK_WAIT_MS)
       .map((c) => c.env?.BOOSTDECK_TARGET_PID);
     expect(forcedPids).toEqual(['2003']);
+  });
+
+  it('skips priority change and close when PID identity (path or start time) changed', async () => {
+    const dir = await makeTempDir();
+    const journal = createJournalStore(path.join(dir, 'journal.json'));
+    const guard = createPrivacyGuard();
+    const capturedEnvs: Array<Record<string, string> | undefined> = [];
+
+    const mockExec: ExecRunner = async (cmd, args, opts) => {
+      capturedEnvs.push(opts?.env);
+      return {
+        command: cmd,
+        args,
+        stdout: JSON.stringify({
+          ok: false,
+          exited: false,
+          skipped: true,
+          reason: 'PID identity mismatch (start time changed)',
+        }),
+        stderr: '',
+        exitCode: 0,
+        dryRun: false,
+        durationMs: 1,
+      };
+    };
+
+    const procs = [
+      {
+        exe: 'reused_prio.exe',
+        name: 'ReusedPrio',
+        publisher: 'Test',
+        category: 'Other' as const,
+        description: '',
+        memoryMb: 80,
+        cpuPct: 0,
+        pid: 5001,
+        pids: [5001],
+        identities: [
+          {
+            pid: 5001,
+            exe: 'reused_prio.exe',
+            executablePath: 'C:\\Apps\\Old.exe',
+            startTimeTicks: '11111',
+          },
+        ],
+        hasWindow: false,
+        instanceCount: 1,
+        threads: 2,
+        locked: false,
+        rule: 'lower_priority' as const,
+        forceClose: false,
+      },
+      {
+        exe: 'reused_close.exe',
+        name: 'ReusedClose',
+        publisher: 'Test',
+        category: 'Other' as const,
+        description: '',
+        memoryMb: 80,
+        cpuPct: 0,
+        pid: 5002,
+        pids: [5002],
+        identities: [
+          {
+            pid: 5002,
+            exe: 'reused_close.exe',
+            executablePath: 'C:\\Apps\\Old2.exe',
+            startTimeTicks: '22222',
+          },
+        ],
+        hasWindow: true,
+        instanceCount: 1,
+        threads: 2,
+        locked: false,
+        rule: 'close_reopen' as const,
+        forceClose: true,
+      },
+    ];
+
+    const summary = await applyBackgroundRules(
+      procs,
+      {
+        schemaVersion: 1,
+        rules: {
+          'reused_prio.exe': { rule: 'lower_priority', forceClose: false, updatedAt: '' },
+          'reused_close.exe': { rule: 'close_reopen', forceClose: true, updatedAt: '' },
+        },
+      },
+      { exec: mockExec, journal, guard },
+    );
+
+    expect(summary.lowered).toEqual([]);
+    expect(summary.closed).toEqual([]);
+    expect(summary.skipped).toHaveLength(2);
+    expect(capturedEnvs[0]?.BOOSTDECK_EXPECTED_PATH).toBe('C:\\Apps\\Old.exe');
+    expect(capturedEnvs[0]?.BOOSTDECK_EXPECTED_START_TICKS).toBe('11111');
+    expect(capturedEnvs[1]?.BOOSTDECK_EXPECTED_PATH).toBe('C:\\Apps\\Old2.exe');
+    expect(capturedEnvs[1]?.BOOSTDECK_EXPECTED_START_TICKS).toBe('22222');
   });
 });
 

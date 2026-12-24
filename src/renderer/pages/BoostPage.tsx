@@ -742,7 +742,7 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
                         className="h-7 max-w-[140px] rounded-[4px] border border-[var(--line-strong)] bg-[var(--bg)] px-2 text-[12px] text-[var(--text-secondary)] cursor-pointer"
                       >
                         <option value="" className="bg-[var(--surface)] text-[var(--text)]">
-                          Auto best
+                          Built-in High/Ultimate
                         </option>
                         {status.powerPlans.map((plan) => (
                           <option

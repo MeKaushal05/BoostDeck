@@ -17,7 +17,12 @@ import { listRunningProcesses } from '../background/processes';
 import { applyBackgroundRules } from '../background/rulesEngine';
 import { createRulesStore, type RulesStore } from '../background/rulesStore';
 import type { ExecRunner } from '../exec';
-import { createJournalStore, type JournalStore } from '../journal';
+import {
+  BOOT_TIME_DRIFT_TOLERANCE_MS,
+  createJournalStore,
+  getCurrentBootTimeMs,
+  type JournalStore,
+} from '../journal';
 import { revertAllAnyPending } from '../journalDispatcher';
 import { listPowerPlans, setActivePowerPlan, type PowerPlan } from '../power';
 import { getDefaultPrivacyGuard, type PrivacyGuard } from '../privacyGuard';
@@ -25,10 +30,18 @@ import { createSettingsStore, type SettingsStore } from '../settings';
 import { applyTweakWithJournal, gameModeTweak, pauseNotificationsTweak } from '../tweaks';
 import { trimTickedProcesses } from './memoryTrim';
 
+/**
+ * Official Microsoft fixed power scheme GUIDs.
+ * BoostDeck never matches power plans by localized or OEM display name.
+ */
+export const MICROSOFT_HIGH_PERFORMANCE_GUID = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c';
+export const MICROSOFT_ULTIMATE_PERFORMANCE_GUID = 'e9a42b02-d5df-448d-aa00-03f14749eb61';
+
 export interface ActiveBoostSessionFile {
   schemaVersion: 1;
   active: boolean;
   startedAt: string;
+  bootTimeMs?: number;
   entryIds: string[];
   before: BoostSessionSnapshotDto;
   after: BoostSessionSnapshotDto | null;
@@ -44,17 +57,12 @@ export function getDefaultBoostSessionPath(): string {
   return path.join(appData, 'BoostDeck', 'boost-session.json');
 }
 
-export function rankPowerPlan(plan: PowerPlan): number {
-  const name = plan.name.toLowerCase();
-  if (name.includes('ultimate')) return 100;
-  if (name.includes('turbo')) return 90;
-  if (name.includes('high performance')) return 85;
-  if (name.includes('performance')) return 80;
-  if (name.includes('balanced')) return 50;
-  if (name.includes('silent') || name.includes('power saver') || name.includes('eco')) return 20;
-  return 40;
-}
-
+/**
+ * Picks the target power plan strictly by GUID:
+ * 1) User-selected GUID (if present in `powercfg /list`).
+ * 2) Microsoft's fixed Ultimate Performance or High performance GUID.
+ * 3) `null` (leave unchanged) when neither built-in plan exists.
+ */
 export function pickTargetPowerPlan(
   plans: readonly PowerPlan[],
   preferredGuid: string | null,
@@ -64,7 +72,11 @@ export function pickTargetPowerPlan(
     const match = plans.find((p) => p.guid.toLowerCase() === preferredGuid.toLowerCase());
     if (match) return match;
   }
-  return [...plans].sort((a, b) => rankPowerPlan(b) - rankPowerPlan(a))[0] ?? null;
+  const ultimate = plans.find((p) => p.guid.toLowerCase() === MICROSOFT_ULTIMATE_PERFORMANCE_GUID);
+  if (ultimate) return ultimate;
+  const high = plans.find((p) => p.guid.toLowerCase() === MICROSOFT_HIGH_PERFORMANCE_GUID);
+  if (high) return high;
+  return null;
 }
 
 export function computeMemoryBreakdown(
@@ -117,6 +129,7 @@ export interface BoostEngineDeps {
   listProcessesFn?: () => Promise<RunningProcessDto[]>;
   getMemoryFn?: () => Promise<{ total: number; available: number }>;
   getCpuLoadFn?: () => Promise<number>;
+  getBootTimeMsFn?: () => number;
   skipAccountCheck?: boolean;
   onStateChanged?: () => void;
 }
@@ -145,12 +158,13 @@ export function createBoostEngine(deps: BoostEngineDeps = {}): BoostEngine {
   const settingsStore = deps.settingsStore ?? createSettingsStore({ guard: deps.guard });
   const guard = deps.guard ?? getDefaultPrivacyGuard();
   const sessionPath = deps.sessionFilePath ?? getDefaultBoostSessionPath();
+  const getBootTimeMs = deps.getBootTimeMsFn ?? getCurrentBootTimeMs;
   let applyingNow = false;
 
   const getProcesses = async (): Promise<RunningProcessDto[]> => {
     if (deps.listProcessesFn) return deps.listProcessesFn();
     const rules = await rulesStore.load();
-    return listRunningProcesses(rules, { guard });
+    return listRunningProcesses(rules, { guard, exec: deps.exec });
   };
 
   const getMemory = async (): Promise<{ total: number; available: number }> => {
@@ -170,6 +184,15 @@ export function createBoostEngine(deps: BoostEngineDeps = {}): BoostEngine {
       const raw = await guard.readFile(sessionPath, 'utf8');
       const parsed = JSON.parse(raw.replace(/^\uFEFF/, '')) as ActiveBoostSessionFile;
       if (parsed?.schemaVersion === 1 && parsed.active) {
+        if (
+          typeof parsed.bootTimeMs === 'number' &&
+          Math.abs(getBootTimeMs() - parsed.bootTimeMs) > BOOT_TIME_DRIFT_TOLERANCE_MS
+        ) {
+          // Session crossed a reboot; expire process session marker while persistent
+          // registry/power journal entries stay active for recovery.
+          await guard.deletePath(sessionPath).catch(() => undefined);
+          return null;
+        }
         return parsed;
       }
       return null;
@@ -239,14 +262,15 @@ export function createBoostEngine(deps: BoostEngineDeps = {}): BoostEngine {
         id: 'power',
         label: 'Power plan',
         before: activePlan ? activePlan.name : 'Unknown',
-        after: targetPlan ? targetPlan.name : 'Unavailable',
+        after: targetPlan ? targetPlan.name : 'Unchanged',
         enabled: settings.checklist.powerPlan,
-        note:
-          activePlan && targetPlan && activePlan.guid === targetPlan.guid
+        note: !targetPlan
+          ? 'No built-in High/Ultimate plan; pick manually'
+          : activePlan && activePlan.guid === targetPlan.guid
             ? 'Already active'
-            : plans.length === 0
-              ? 'No plans reported'
-              : 'Detected via powercfg /list',
+            : settings.checklist.preferredPowerPlanGuid
+              ? 'Selected plan'
+              : 'Built-in Windows GUID',
       },
       {
         id: 'gamemode',
@@ -299,7 +323,7 @@ export function createBoostEngine(deps: BoostEngineDeps = {}): BoostEngine {
       listPowerPlans(deps.exec).catch(() => []),
       getProcesses(),
       readSessionFile(),
-      journal.listPending(),
+      journal.listPending({ currentBootTimeMs: getBootTimeMs() }),
     ]);
 
     const current = await captureSnapshot(processes);
@@ -308,7 +332,12 @@ export function createBoostEngine(deps: BoostEngineDeps = {}): BoostEngine {
       guid: p.guid,
       name: p.name,
       active: p.active,
-      score: rankPowerPlan(p),
+      score:
+        p.guid.toLowerCase() === MICROSOFT_ULTIMATE_PERFORMANCE_GUID
+          ? 2
+          : p.guid.toLowerCase() === MICROSOFT_HIGH_PERFORMANCE_GUID
+            ? 1
+            : 0,
     }));
 
     const mode: BoostStatusDto['mode'] = applyingNow
@@ -377,12 +406,13 @@ export function createBoostEngine(deps: BoostEngineDeps = {}): BoostEngine {
 
       const before = await captureSnapshot(processes);
       const startedAt = new Date().toISOString();
+      const bootTimeMs = getBootTimeMs();
 
-      // Persist session marker immediately so closing mid-boost triggers recovery on reopen.
       await writeSessionFile({
         schemaVersion: 1,
         active: true,
         startedAt,
+        bootTimeMs,
         entryIds,
         before,
         after: null,
@@ -390,17 +420,22 @@ export function createBoostEngine(deps: BoostEngineDeps = {}): BoostEngine {
         triggerGameExe,
       });
 
-      // 1. Power plan (dynamic via powercfg /list, never hardcoded GUIDs)
+      // 1. Power plan (strictly user-picked GUID or Microsoft built-in High/Ultimate GUIDs)
       if (settings.checklist.powerPlan) {
         const activePlan = plans.find((p) => p.active) ?? null;
         const targetPlan = pickTargetPowerPlan(plans, settings.checklist.preferredPowerPlanGuid);
-        if (targetPlan && activePlan && targetPlan.guid !== activePlan.guid) {
+        if (!targetPlan) {
+          notes.push(
+            'Power plan unchanged: no built-in High or Ultimate Performance plan exists on this PC.',
+          );
+        } else if (activePlan && targetPlan.guid !== activePlan.guid) {
           const entry = await journal.recordBeforeChange({
             kind: 'power',
             subjectId: 'active-power-plan',
             label: `Power plan: ${targetPlan.name}`,
             previous: { guid: activePlan.guid, name: activePlan.name },
             applied: { guid: targetPlan.guid, name: targetPlan.name },
+            bootTimeMs,
           });
           try {
             await setActivePowerPlan(targetPlan.guid, deps.exec);
@@ -411,7 +446,7 @@ export function createBoostEngine(deps: BoostEngineDeps = {}): BoostEngine {
             await journal.markFailed(entry.id, msg);
             errors.push(`Power plan: ${msg}`);
           }
-        } else if (targetPlan && activePlan && targetPlan.guid === activePlan.guid) {
+        } else if (activePlan && targetPlan.guid === activePlan.guid) {
           notes.push(`Power plan already set to ${activePlan.name}.`);
         }
       }
@@ -450,7 +485,7 @@ export function createBoostEngine(deps: BoostEngineDeps = {}): BoostEngine {
         }
       }
 
-      // 4. Apply saved background rules (never touches locked apps)
+      // 4. Apply saved background rules (never touches locked apps, verifies PID identity)
       if (settings.checklist.applyBackgroundRules) {
         const rules = await rulesStore.load();
         const ruleSummary = await applyBackgroundRules(processes, rules, {
@@ -470,7 +505,7 @@ export function createBoostEngine(deps: BoostEngineDeps = {}): BoostEngine {
         }
       }
 
-      // 5. Working-set trim strictly for user-ticked unlocked apps
+      // 5. Working-set trim strictly for user-ticked unlocked apps (off by default)
       if (settings.checklist.trimMemory && settings.checklist.trimMemoryExes.length > 0) {
         const trimRes = await trimTickedProcesses(
           processes,
@@ -490,6 +525,7 @@ export function createBoostEngine(deps: BoostEngineDeps = {}): BoostEngine {
         schemaVersion: 1,
         active: true,
         startedAt,
+        bootTimeMs,
         entryIds,
         before,
         after,

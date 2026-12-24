@@ -214,18 +214,18 @@ export function registerIpcHandlers(
 
   ipcMain.handle(IPC_CHANNELS.JOURNAL_LIST_PENDING, async (event) => {
     assertTrustedSender(event, getMainWindow);
+    await journal.expirePostRebootEntries();
     const snapshot = await journal.load();
-    const items = snapshot.entries
-      .filter((e) => e.status === 'pending' || e.status === 'failed')
-      .map((e) => ({
-        id: e.id,
-        kind: e.kind,
-        subjectId: e.subjectId,
-        label: e.label,
-        timestamp: e.timestamp,
-        status: e.status as 'pending' | 'failed',
-        lastError: e.lastError,
-      }));
+    const persistent = await journal.listPending({ persistentOnly: true });
+    const items = persistent.map((e) => ({
+      id: e.id,
+      kind: e.kind,
+      subjectId: e.subjectId,
+      label: e.label,
+      timestamp: e.timestamp,
+      status: e.status as 'pending' | 'failed',
+      lastError: e.lastError,
+    }));
     return {
       items,
       recoveredFromCorruptFile: snapshot.recoveredFromCorruptFile,

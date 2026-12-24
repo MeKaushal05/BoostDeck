@@ -235,7 +235,7 @@ export function evaluateStartupLock(input: {
 }): LockStatus {
   const hay = `${input.name} ${input.command}`.toLowerCase();
 
-  if (hay.includes('boostdeck')) {
+  if (/\bboostdeck(\.exe)?\b/i.test(input.name) || /\bboostdeck\.exe\b/i.test(input.command)) {
     return { locked: true, reason: 'BoostDeck itself' };
   }
   if (ANTI_CHEAT_SUBSTRINGS.some((s) => hay.includes(s)) || hay.includes('vgtray')) {

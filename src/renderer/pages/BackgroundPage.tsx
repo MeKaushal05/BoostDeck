@@ -13,6 +13,7 @@ import {
   Button,
   Checkbox,
   Chip,
+  ConfirmDialogCard,
   LockBadge,
   SkeletonBar,
   Toast,
@@ -73,6 +74,11 @@ export function BackgroundPage({ onJournalChanged }: BackgroundPageProps) {
   const [selectedExes, setSelectedExes] = useState<Set<string>>(() => new Set());
   const [showPlan, setShowPlan] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [pendingCloseConfirm, setPendingCloseConfirm] = useState<{
+    mode: 'single' | 'bulk';
+    procs: RunningProcessDto[];
+    hasVisibleWindow: boolean;
+  } | null>(null);
   const [toast, setToast] = useState<{
     message: string;
     detail?: string;
@@ -239,7 +245,7 @@ export function BackgroundPage({ onJournalChanged }: BackgroundPageProps) {
     }
   };
 
-  const handleSetRule = async (proc: RunningProcessDto, nextRule: BackgroundRule) => {
+  const commitSingleRule = async (proc: RunningProcessDto, nextRule: BackgroundRule) => {
     const bridge = window.boostdeck;
     if (!bridge || proc.locked) return;
     const prevRule = proc.rule;
@@ -280,6 +286,19 @@ export function BackgroundPage({ onJournalChanged }: BackgroundPageProps) {
     }
   };
 
+  const handleSetRule = async (proc: RunningProcessDto, nextRule: BackgroundRule) => {
+    if (proc.locked) return;
+    if (nextRule === 'close_reopen' && proc.rule !== 'close_reopen') {
+      setPendingCloseConfirm({
+        mode: 'single',
+        procs: [proc],
+        hasVisibleWindow: proc.hasWindow,
+      });
+      return;
+    }
+    await commitSingleRule(proc, nextRule);
+  };
+
   const handleSetForceClose = async (proc: RunningProcessDto, nextForce: boolean) => {
     const bridge = window.boostdeck;
     if (!bridge || proc.locked) return;
@@ -294,9 +313,8 @@ export function BackgroundPage({ onJournalChanged }: BackgroundPageProps) {
     }
   };
 
-  const handleBulkRule = async (nextRule: BackgroundRule) => {
+  const commitBulkRule = async (exes: string[], nextRule: BackgroundRule) => {
     const bridge = window.boostdeck;
-    const exes = [...selectedExes];
     if (!bridge || exes.length === 0) return;
 
     const prevMap = new Map<string, BackgroundRule>();
@@ -336,6 +354,22 @@ export function BackgroundPage({ onJournalChanged }: BackgroundPageProps) {
     } else {
       setErrorBanner(res.message);
     }
+  };
+
+  const handleBulkRule = async (nextRule: BackgroundRule) => {
+    const exes = [...selectedExes];
+    if (exes.length === 0) return;
+    if (nextRule === 'close_reopen') {
+      const targets = processes.filter((p) => !p.locked && exes.includes(p.exe));
+      if (targets.length === 0) return;
+      setPendingCloseConfirm({
+        mode: 'bulk',
+        procs: targets,
+        hasVisibleWindow: targets.some((p) => p.hasWindow),
+      });
+      return;
+    }
+    await commitBulkRule(exes, nextRule);
   };
 
   const handleToggleStartup = async (item: StartupItemDto) => {
@@ -986,6 +1020,43 @@ export function BackgroundPage({ onJournalChanged }: BackgroundPageProps) {
               )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {pendingCloseConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)] p-4">
+          <div className="w-full max-w-[460px]">
+            <ConfirmDialogCard
+              title={
+                pendingCloseConfirm.mode === 'single'
+                  ? `Close ${pendingCloseConfirm.procs[0].name} while gaming?`
+                  : `Close ${pendingCloseConfirm.procs.length} apps while gaming?`
+              }
+              risk={pendingCloseConfirm.hasVisibleWindow ? 'high' : 'medium'}
+              summary={
+                pendingCloseConfirm.hasVisibleWindow
+                  ? 'Warning: at least one selected app has a visible main window and may contain unsaved work. Save your files before running Boost. Closing is graceful first, and apps reopen at standard user level on Restore.'
+                  : 'Boost will ask these apps to close gracefully and reopen them at standard user level on Restore. Unsaved work may be lost if an app closes without asking to save.'
+              }
+              changes={pendingCloseConfirm.procs.map(
+                (p) => `${p.name} (${p.exe})${p.hasWindow ? ' — visible window open' : ''}`,
+              )}
+              confirmLabel="Save Close & reopen rule"
+              onCancel={() => setPendingCloseConfirm(null)}
+              onConfirm={() => {
+                const pending = pendingCloseConfirm;
+                setPendingCloseConfirm(null);
+                if (pending.mode === 'single') {
+                  void commitSingleRule(pending.procs[0], 'close_reopen');
+                } else {
+                  void commitBulkRule(
+                    pending.procs.map((p) => p.exe),
+                    'close_reopen',
+                  );
+                }
+              }}
+            />
+          </div>
         </div>
       )}
 

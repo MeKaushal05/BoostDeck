@@ -1,10 +1,26 @@
 import crypto from 'node:crypto';
 import * as fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
 export type JournalEntryKind =
   'registry' | 'power' | 'tweak' | 'startup' | 'task' | 'priority' | 'closed-app';
-export type JournalEntryStatus = 'pending' | 'reverted' | 'failed';
+export type JournalEntryStatus = 'pending' | 'reverted' | 'failed' | 'expired';
+
+export const VOLATILE_JOURNAL_KINDS = new Set<JournalEntryKind>(['priority', 'closed-app']);
+export const PERSISTENT_JOURNAL_KINDS = new Set<JournalEntryKind>([
+  'registry',
+  'power',
+  'tweak',
+  'startup',
+  'task',
+]);
+
+export const BOOT_TIME_DRIFT_TOLERANCE_MS = 120_000;
+
+export function getCurrentBootTimeMs(): number {
+  return Math.floor((Date.now() - os.uptime() * 1000) / 1000) * 1000;
+}
 
 export interface JournalEntry<TPrevious = unknown, TApplied = unknown> {
   id: string;
@@ -12,10 +28,12 @@ export interface JournalEntry<TPrevious = unknown, TApplied = unknown> {
   subjectId: string;
   label: string;
   timestamp: string;
+  bootTimeMs?: number;
   previous: TPrevious;
   applied: TApplied;
   status: JournalEntryStatus;
   revertedAt?: string;
+  expiredReason?: string;
   lastError?: string;
 }
 
@@ -34,10 +52,15 @@ export interface JournalStore {
     label: string;
     previous: TPrev;
     applied: TNext;
+    bootTimeMs?: number;
   }): Promise<JournalEntry<TPrev, TNext>>;
   markReverted(id: string): Promise<void>;
   markFailed(id: string, errorMessage: string): Promise<void>;
-  listPending(): Promise<JournalEntry[]>;
+  expirePostRebootEntries(currentBootTimeMs?: number): Promise<number>;
+  listPending(options?: {
+    currentBootTimeMs?: number;
+    persistentOnly?: boolean;
+  }): Promise<JournalEntry[]>;
   revertEntry(id: string, reverter: (entry: JournalEntry) => Promise<void>): Promise<boolean>;
   revertAll(
     reverter: (entry: JournalEntry) => Promise<void>,
@@ -64,7 +87,10 @@ function isValidEntry(value: unknown): value is JournalEntry {
     typeof e.subjectId === 'string' &&
     typeof e.label === 'string' &&
     typeof e.timestamp === 'string' &&
-    (e.status === 'pending' || e.status === 'reverted' || e.status === 'failed')
+    (e.status === 'pending' ||
+      e.status === 'reverted' ||
+      e.status === 'failed' ||
+      e.status === 'expired')
   );
 }
 
@@ -167,6 +193,7 @@ export function createJournalStore(filePath?: string): JournalStore {
     label: string;
     previous: TPrev;
     applied: TNext;
+    bootTimeMs?: number;
   }): Promise<JournalEntry<TPrev, TNext>> => {
     const snapshot = await load();
     const entry: JournalEntry<TPrev, TNext> = {
@@ -175,6 +202,7 @@ export function createJournalStore(filePath?: string): JournalStore {
       subjectId: input.subjectId,
       label: input.label,
       timestamp: new Date().toISOString(),
+      bootTimeMs: input.bootTimeMs ?? getCurrentBootTimeMs(),
       previous: input.previous,
       applied: input.applied,
       status: 'pending',
@@ -203,9 +231,41 @@ export function createJournalStore(filePath?: string): JournalStore {
     await writeAtomicJson(resolvedPath, snapshot);
   };
 
-  const listPending = async (): Promise<JournalEntry[]> => {
+  const expirePostRebootEntries = async (
+    currentBootTimeMs = getCurrentBootTimeMs(),
+  ): Promise<number> => {
     const snapshot = await load();
-    return snapshot.entries.filter((e) => e.status === 'pending' || e.status === 'failed');
+    let expiredCount = 0;
+    for (const entry of snapshot.entries) {
+      if (
+        (entry.status === 'pending' || entry.status === 'failed') &&
+        VOLATILE_JOURNAL_KINDS.has(entry.kind) &&
+        typeof entry.bootTimeMs === 'number' &&
+        Math.abs(currentBootTimeMs - entry.bootTimeMs) > BOOT_TIME_DRIFT_TOLERANCE_MS
+      ) {
+        entry.status = 'expired';
+        entry.expiredReason = 'Expired after reboot (process state no longer applies).';
+        delete entry.lastError;
+        expiredCount += 1;
+      }
+    }
+    if (expiredCount > 0) {
+      await writeAtomicJson(resolvedPath, snapshot);
+    }
+    return expiredCount;
+  };
+
+  const listPending = async (options?: {
+    currentBootTimeMs?: number;
+    persistentOnly?: boolean;
+  }): Promise<JournalEntry[]> => {
+    await expirePostRebootEntries(options?.currentBootTimeMs);
+    const snapshot = await load();
+    return snapshot.entries.filter((e) => {
+      if (e.status !== 'pending' && e.status !== 'failed') return false;
+      if (options?.persistentOnly && !PERSISTENT_JOURNAL_KINDS.has(e.kind)) return false;
+      return true;
+    });
   };
 
   const revertEntry = async (
@@ -256,6 +316,7 @@ export function createJournalStore(filePath?: string): JournalStore {
     recordBeforeChange,
     markReverted,
     markFailed,
+    expirePostRebootEntries,
     listPending,
     revertEntry,
     revertAll,

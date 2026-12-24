@@ -2,6 +2,27 @@ import { detectActiveGameExes } from '../background/processes';
 import type { SettingsStore } from '../settings';
 import type { BoostEngine } from './boostEngine';
 
+/**
+ * Small explicit built-in list of known game executables monitored by the
+ * optional auto-boost watcher (off by default).
+ */
+export const AUTO_BOOST_GAME_EXES: ReadonlySet<string> = new Set([
+  'cs2.exe',
+  'valorant-win64-shipping.exe',
+  'fortniteclient-win64-shipping.exe',
+  'r5apex.exe',
+  'rocketleague.exe',
+  'overwatch.exe',
+  'dota2.exe',
+  'league of legends.exe',
+  'helldivers2.exe',
+  'eldenring.exe',
+  'cyberpunk2077.exe',
+  'gta5.exe',
+  'starfield.exe',
+  'minecraft.windows.exe',
+]);
+
 export interface AutoBoostWatcherOptions {
   engine: BoostEngine;
   settingsStore: SettingsStore;
@@ -22,7 +43,7 @@ export interface AutoBoostWatcher {
  */
 export function createAutoBoostWatcher(options: AutoBoostWatcherOptions): AutoBoostWatcher {
   const intervalMs = options.intervalMs ?? 5000;
-  const detectGames = options.detectGamesFn ?? detectActiveGameExes;
+  const detectGames = options.detectGamesFn ?? (() => detectActiveGameExes(AUTO_BOOST_GAME_EXES));
   let timer: NodeJS.Timeout | null = null;
   let activeAutoGame: string | null = null;
   let polling = false;

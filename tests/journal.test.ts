@@ -112,4 +112,55 @@ describe('journal.ts atomic persistence and recovery', () => {
     expect(pending).toHaveLength(1);
     expect(pending[0].id).toBe('bom-1');
   });
+
+  it('expires priority and closed-app entries after a reboot while keeping registry and power entries', async () => {
+    const store = createJournalStore(journalPath);
+    const oldBoot = 1_700_000_000_000;
+    const newBoot = oldBoot + 600_000;
+
+    await store.recordBeforeChange({
+      kind: 'priority',
+      subjectId: 'discord.exe:100',
+      label: 'Priority: Discord',
+      previous: { pid: 100, exe: 'discord.exe', name: 'Discord', priorityClass: 'Normal' },
+      applied: { priorityClass: 'BelowNormal' },
+      bootTimeMs: oldBoot,
+    });
+    await store.recordBeforeChange({
+      kind: 'closed-app',
+      subjectId: 'spotify.exe',
+      label: 'Reopen app: Spotify',
+      previous: { exe: 'spotify.exe', name: 'Spotify', executablePath: 'C:\\Apps\\Spotify.exe' },
+      applied: { closed: true },
+      bootTimeMs: oldBoot,
+    });
+    const powerEntry = await store.recordBeforeChange({
+      kind: 'power',
+      subjectId: 'active-power-plan',
+      label: 'Power plan: High performance',
+      previous: { guid: '381b4222-f694-41f0-9685-ff5bb260df2e', name: 'Balanced' },
+      applied: { guid: '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c', name: 'High performance' },
+      bootTimeMs: oldBoot,
+    });
+    const tweakEntry = await store.recordBeforeChange({
+      kind: 'tweak',
+      subjectId: 'game-mode',
+      label: 'Windows Game Mode',
+      previous: { autoGameModeEnabled: { exists: true, type: 'REG_DWORD', data: '0' } },
+      applied: { autoGameModeEnabled: { exists: true, type: 'REG_DWORD', data: '1' } },
+      bootTimeMs: oldBoot,
+    });
+
+    const expired = await store.expirePostRebootEntries(newBoot);
+    expect(expired).toBe(2);
+
+    const persistent = await store.listPending({
+      currentBootTimeMs: newBoot,
+      persistentOnly: true,
+    });
+    expect(persistent.map((e) => e.id).sort()).toEqual([powerEntry.id, tweakEntry.id].sort());
+
+    const snapshot = await store.load();
+    expect(snapshot.entries.filter((e) => e.status === 'expired')).toHaveLength(2);
+  });
 });

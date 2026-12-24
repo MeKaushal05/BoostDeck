@@ -4,17 +4,23 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RunningProcessDto } from '../src/shared/ipc';
 import { createRulesStore } from '../src/main/ops/background/rulesStore';
-import { createAutoBoostWatcher } from '../src/main/ops/boost/autoBoostWatcher';
+import {
+  AUTO_BOOST_GAME_EXES,
+  createAutoBoostWatcher,
+} from '../src/main/ops/boost/autoBoostWatcher';
 import {
   computeMemoryBreakdown,
   createBoostEngine,
+  MICROSOFT_HIGH_PERFORMANCE_GUID,
+  MICROSOFT_ULTIMATE_PERFORMANCE_GUID,
   pickTargetPowerPlan,
 } from '../src/main/ops/boost/boostEngine';
+import { trimTickedProcesses } from '../src/main/ops/boost/memoryTrim';
 import { createSmartSuggestionsWatcher } from '../src/main/ops/boost/smartSuggestions';
 import type { ExecRunner } from '../src/main/ops/exec';
-import { createJournalStore } from '../src/main/ops/journal';
+import { createJournalStore, getCurrentBootTimeMs } from '../src/main/ops/journal';
 import { createPrivacyGuard } from '../src/main/ops/privacyGuard';
-import { createSettingsStore } from '../src/main/ops/settings';
+import { createSettingsStore, DEFAULT_SETTINGS } from '../src/main/ops/settings';
 
 const tempDirs: string[] = [];
 
@@ -31,26 +37,55 @@ afterEach(async () => {
   }
 });
 
-describe('power plan detection and memory breakdown', () => {
-  it('ranks power plans dynamically without hardcoded GUIDs', () => {
-    const picked = pickTargetPowerPlan(
+describe('power plan detection and defaults', () => {
+  it('defaults strictly to Microsoft fixed GUIDs, never by plan name, and honors user choice', () => {
+    // OEM / custom names with non-Microsoft GUIDs must NOT be auto-selected.
+    const oemOnly = pickTargetPowerPlan(
       [
-        { guid: '11111111-1111-1111-1111-111111111111', name: 'Silent', active: false },
-        { guid: '22222222-2222-2222-2222-222222222222', name: 'Balanced', active: true },
-        { guid: '33333333-3333-3333-3333-333333333333', name: 'Performance', active: false },
+        { guid: '27fa6203-3987-4dcc-918d-748559d549ec', name: 'Performance', active: false },
+        { guid: '6fecc5ae-f350-48a5-b669-b472cb895ccf', name: 'Turbo', active: false },
+        { guid: '381b4222-f694-41f0-9685-ff5bb260df2e', name: 'Balanced', active: true },
       ],
       null,
     );
-    expect(picked?.name).toBe('Performance');
+    expect(oemOnly).toBeNull();
 
-    const preferred = pickTargetPowerPlan(
+    // Fixed Microsoft High performance GUID is auto-selected.
+    const highPicked = pickTargetPowerPlan(
       [
-        { guid: '11111111-1111-1111-1111-111111111111', name: 'Silent', active: false },
-        { guid: '22222222-2222-2222-2222-222222222222', name: 'Balanced', active: true },
+        { guid: '381b4222-f694-41f0-9685-ff5bb260df2e', name: 'Balanced', active: true },
+        { guid: MICROSOFT_HIGH_PERFORMANCE_GUID, name: 'Custom Renamed Label', active: false },
       ],
-      '11111111-1111-1111-1111-111111111111',
+      null,
     );
-    expect(preferred?.name).toBe('Silent');
+    expect(highPicked?.guid).toBe(MICROSOFT_HIGH_PERFORMANCE_GUID);
+
+    // Ultimate Performance fixed GUID takes precedence over High performance.
+    const ultimatePicked = pickTargetPowerPlan(
+      [
+        { guid: MICROSOFT_HIGH_PERFORMANCE_GUID, name: 'High performance', active: false },
+        { guid: MICROSOFT_ULTIMATE_PERFORMANCE_GUID, name: 'Ultimate', active: false },
+      ],
+      null,
+    );
+    expect(ultimatePicked?.guid).toBe(MICROSOFT_ULTIMATE_PERFORMANCE_GUID);
+
+    // User-selected GUID is honored even when it is an OEM plan.
+    const userPicked = pickTargetPowerPlan(
+      [
+        { guid: '27fa6203-3987-4dcc-918d-748559d549ec', name: 'Performance', active: false },
+        { guid: '381b4222-f694-41f0-9685-ff5bb260df2e', name: 'Balanced', active: true },
+      ],
+      '27fa6203-3987-4dcc-918d-748559d549ec',
+    );
+    expect(userPicked?.guid).toBe('27fa6203-3987-4dcc-918d-748559d549ec');
+  });
+
+  it('defaults memory trim and auto-boost watcher to off with explicit game list', () => {
+    expect(DEFAULT_SETTINGS.checklist.trimMemory).toBe(false);
+    expect(DEFAULT_SETTINGS.autoBoostEnabled).toBe(false);
+    expect(AUTO_BOOST_GAME_EXES.has('cs2.exe')).toBe(true);
+    expect(AUTO_BOOST_GAME_EXES.has('notepad.exe')).toBe(false);
   });
 
   it('computes honest 4-segment memory totals summing to system total', () => {
@@ -67,6 +102,8 @@ describe('power plan detection and memory breakdown', () => {
         cpuPct: 30,
         pid: 1,
         pids: [1],
+        identities: [{ pid: 1, exe: 'cs2.exe' }],
+        hasWindow: true,
         instanceCount: 1,
         threads: 10,
         locked: true,
@@ -84,6 +121,8 @@ describe('power plan detection and memory breakdown', () => {
         cpuPct: 1,
         pid: 2,
         pids: [2],
+        identities: [{ pid: 2, exe: 'discord.exe' }],
+        hasWindow: true,
         instanceCount: 1,
         threads: 4,
         locked: false,
@@ -96,6 +135,55 @@ describe('power plan detection and memory breakdown', () => {
     const sum = breakdown.osGb + breakdown.gameGb + breakdown.bgGb + breakdown.freeGb;
     expect(Math.abs(sum - breakdown.totalGb)).toBeLessThan(0.05);
   });
+
+  it('skips working-set trim when PID identity (path or start time) mismatches', async () => {
+    const proc: RunningProcessDto = {
+      exe: 'discord.exe',
+      name: 'Discord',
+      publisher: 'Discord',
+      category: 'Chat',
+      description: '',
+      memoryMb: 300,
+      cpuPct: 0.5,
+      pid: 7001,
+      pids: [7001],
+      identities: [
+        {
+          pid: 7001,
+          exe: 'discord.exe',
+          executablePath: 'C:\\Apps\\Discord.exe',
+          startTimeTicks: '99999',
+        },
+      ],
+      hasWindow: true,
+      instanceCount: 1,
+      threads: 4,
+      locked: false,
+      rule: 'leave',
+      forceClose: false,
+    };
+
+    const res = await trimTickedProcesses([proc], ['discord.exe'], async (cmd, args, opts) => {
+      expect(opts?.env?.BOOSTDECK_EXPECTED_PATH).toBe('C:\\Apps\\Discord.exe');
+      expect(opts?.env?.BOOSTDECK_EXPECTED_START_TICKS).toBe('99999');
+      return {
+        command: cmd,
+        args,
+        stdout: JSON.stringify({
+          ok: false,
+          skipped: true,
+          reason: 'PID identity mismatch (start time changed)',
+        }),
+        stderr: '',
+        exitCode: 0,
+        dryRun: false,
+        durationMs: 1,
+      };
+    });
+
+    expect(res.trimmed).toEqual([]);
+    expect(res.skipped).toHaveLength(1);
+  });
 });
 
 describe('boostEngine lifecycle, recovery, and privacy guard', () => {
@@ -106,11 +194,11 @@ describe('boostEngine lifecycle, recovery, and privacy guard', () => {
     const sessionPath = path.join(dir, 'boost-session.json');
     const rulesPath = path.join(dir, 'rules.json');
     const settingsPath = path.join(dir, 'settings.json');
+    const bootTimeMs = getCurrentBootTimeMs();
 
-    let activeGuid = '22222222-2222-2222-2222-222222222222';
+    let activeGuid = '381b4222-f694-41f0-9685-ff5bb260df2e';
     const regState = new Map<string, string>();
     regState.set('HKCU\\Software\\Microsoft\\GameBar\\AutoGameModeEnabled', '0');
-    // NOC_GLOBAL_SETTING_TOASTS_ENABLED intentionally absent initially!
     const relaunched: string[] = [];
 
     const mockExec: ExecRunner = async (cmd, args, opts) => {
@@ -120,8 +208,8 @@ describe('boostEngine lifecycle, recovery, and privacy guard', () => {
           command: cmd,
           args,
           stdout: [
-            `Power Scheme GUID: 22222222-2222-2222-2222-222222222222  (Balanced)${mark('22222222-2222-2222-2222-222222222222')}`,
-            `Power Scheme GUID: 33333333-3333-3333-3333-333333333333  (Performance)${mark('33333333-3333-3333-3333-333333333333')}`,
+            `Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)${mark('381b4222-f694-41f0-9685-ff5bb260df2e')}`,
+            `Power Scheme GUID: ${MICROSOFT_HIGH_PERFORMANCE_GUID}  (High performance)${mark(MICROSOFT_HIGH_PERFORMANCE_GUID)}`,
           ].join('\n'),
           stderr: '',
           exitCode: 0,
@@ -170,6 +258,7 @@ describe('boostEngine lifecycle, recovery, and privacy guard', () => {
             args,
             stdout: JSON.stringify({
               exited: true,
+              skipped: false,
               hadWindow: true,
               executablePath: 'C:\\Windows\\System32\\notepad.exe',
             }),
@@ -179,7 +268,7 @@ describe('boostEngine lifecycle, recovery, and privacy guard', () => {
             durationMs: 1,
           };
         }
-        if (script.includes('Start-Process')) {
+        if (script.includes('RELAUNCH_STANDARD_')) {
           relaunched.push(opts?.env?.BOOSTDECK_RELAUNCH_EXE ?? '');
         }
       }
@@ -205,28 +294,20 @@ describe('boostEngine lifecycle, recovery, and privacy guard', () => {
         cpuPct: 0,
         pid: 3001,
         pids: [3001],
+        identities: [
+          {
+            pid: 3001,
+            exe: 'notepad.exe',
+            executablePath: 'C:\\Windows\\System32\\notepad.exe',
+            startTimeTicks: '123456',
+          },
+        ],
+        hasWindow: true,
         instanceCount: 1,
         threads: 2,
         pathHint: 'C:\\Windows\\System32\\notepad.exe',
         locked: false,
         rule: 'close_reopen',
-        forceClose: false,
-      },
-      {
-        exe: 'msmpeng.exe',
-        name: 'Defender',
-        publisher: 'Microsoft',
-        category: 'System',
-        description: 'AV',
-        memoryMb: 300,
-        cpuPct: 1,
-        pid: 100,
-        pids: [100],
-        instanceCount: 1,
-        threads: 5,
-        locked: true,
-        lockedReason: 'Security software',
-        rule: 'leave',
         forceClose: false,
       },
     ];
@@ -235,10 +316,9 @@ describe('boostEngine lifecycle, recovery, and privacy guard', () => {
     await rulesStore.setRule({ exe: 'notepad.exe', rule: 'close_reopen', displayName: 'Notepad' });
 
     const settingsStore = createSettingsStore({ filePath: settingsPath, guard });
-    const journalA = createJournalStore(journalPath);
     const engineA = createBoostEngine({
       exec: mockExec,
-      journal: journalA,
+      journal: createJournalStore(journalPath),
       rulesStore,
       settingsStore,
       guard,
@@ -249,12 +329,13 @@ describe('boostEngine lifecycle, recovery, and privacy guard', () => {
         available: 8 * 1024 * 1024 * 1024,
       }),
       getCpuLoadFn: async () => 12.5,
+      getBootTimeMsFn: () => bootTimeMs,
       skipAccountCheck: true,
     });
 
     const applied = await engineA.applyBoost('manual');
     expect(applied.status).toBe('active');
-    expect(activeGuid).toBe('33333333-3333-3333-3333-333333333333');
+    expect(activeGuid).toBe(MICROSOFT_HIGH_PERFORMANCE_GUID);
     expect(regState.get('HKCU\\Software\\Microsoft\\GameBar\\AutoGameModeEnabled')).toBe('1');
     expect(
       regState.get(
@@ -262,11 +343,10 @@ describe('boostEngine lifecycle, recovery, and privacy guard', () => {
       ),
     ).toBe('0');
 
-    // Simulate closing and reopening the app mid-boost with fresh store instances.
-    const journalB = createJournalStore(journalPath);
+    // Simulate reopening in the same boot session.
     const engineB = createBoostEngine({
       exec: mockExec,
-      journal: journalB,
+      journal: createJournalStore(journalPath),
       rulesStore: createRulesStore({ filePath: rulesPath, guard }),
       settingsStore: createSettingsStore({ filePath: settingsPath, guard }),
       guard,
@@ -277,6 +357,7 @@ describe('boostEngine lifecycle, recovery, and privacy guard', () => {
         available: 8.5 * 1024 * 1024 * 1024,
       }),
       getCpuLoadFn: async () => 10,
+      getBootTimeMsFn: () => bootTimeMs,
       skipAccountCheck: true,
     });
 
@@ -284,14 +365,13 @@ describe('boostEngine lifecycle, recovery, and privacy guard', () => {
     expect(reopenedStatus.mode).toBe('active');
     expect(reopenedStatus.pendingJournalCount).toBe(4);
 
-    // Restore everything -> exact prior state + notepad relaunched.
     const restored = await engineB.restoreEverything();
     expect(restored.status).toBe('restored');
     if (restored.status === 'restored') {
       expect(restored.revertedCount).toBe(4);
       expect(restored.boost.mode).toBe('idle');
     }
-    expect(activeGuid).toBe('22222222-2222-2222-2222-222222222222');
+    expect(activeGuid).toBe('381b4222-f694-41f0-9685-ff5bb260df2e');
     expect(regState.get('HKCU\\Software\\Microsoft\\GameBar\\AutoGameModeEnabled')).toBe('0');
     expect(
       regState.has(
@@ -342,17 +422,14 @@ describe('auto-boost watcher and Smart suggestions', () => {
       onEvent: (e) => events.push(`${e.type}:${e.gameExe}`),
     });
 
-    // No game -> stays idle
     await watcher.pollOnce();
     expect((await engine.getActiveSession())?.active).toBeFalsy();
 
-    // Game launches -> auto-boosts
     runningGames = ['cs2.exe'];
     await watcher.pollOnce();
     expect((await engine.getActiveSession())?.active).toBe(true);
     expect(events).toEqual(['auto-boosted:cs2.exe']);
 
-    // Game exits -> auto-restores
     runningGames = [];
     await watcher.pollOnce();
     expect(await engine.getActiveSession()).toBeNull();

@@ -79,4 +79,28 @@ describe('exec.ts security and dry-run', () => {
       ExecSecurityError,
     );
   });
+
+  it('uses explorer.exe / Shell.Application non-elevated path in relaunchApp when elevated', () => {
+    const script = INTERNAL_POWERSHELL_SCRIPTS.relaunchApp;
+    expect(script).toContain('IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)');
+    expect(script).toContain('Shell.Application');
+    expect(script).toContain('explorer.exe');
+    expect(script).toContain('RELAUNCH_STANDARD_EXPLORER_OK');
+    expect(script).toContain('disallowed characters');
+  });
+
+  it('verifies exe name, path, and start time before priority, close, and trim scripts', () => {
+    for (const key of [
+      'setProcessPriority',
+      'closeProcessGraceful',
+      'forceCloseProcess',
+      'trimProcessWorkingSet',
+    ] as const) {
+      const script = INTERNAL_POWERSHELL_SCRIPTS[key];
+      expect(script, key).toContain('BOOSTDECK_EXPECTED_EXE');
+      expect(script, key).toContain('BOOSTDECK_EXPECTED_PATH');
+      expect(script, key).toContain('BOOSTDECK_EXPECTED_START_TICKS');
+      expect(script, key).toContain('PID identity mismatch');
+    }
+  });
 });
