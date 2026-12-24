@@ -4,7 +4,15 @@ import os from 'node:os';
 import path from 'node:path';
 
 export type JournalEntryKind =
-  'registry' | 'power' | 'tweak' | 'startup' | 'task' | 'priority' | 'closed-app';
+  | 'registry'
+  | 'power'
+  | 'tweak'
+  | 'startup'
+  | 'task'
+  | 'priority'
+  | 'closed-app'
+  | 'ifeo'
+  | 'compat-fix';
 export type JournalEntryStatus = 'pending' | 'reverted' | 'failed' | 'expired';
 
 export const VOLATILE_JOURNAL_KINDS = new Set<JournalEntryKind>(['priority', 'closed-app']);
@@ -14,6 +22,8 @@ export const PERSISTENT_JOURNAL_KINDS = new Set<JournalEntryKind>([
   'tweak',
   'startup',
   'task',
+  'ifeo',
+  'compat-fix',
 ]);
 
 export const BOOT_TIME_DRIFT_TOLERANCE_MS = 120_000;
@@ -75,6 +85,8 @@ const VALID_ENTRY_KINDS = new Set<string>([
   'task',
   'priority',
   'closed-app',
+  'ifeo',
+  'compat-fix',
 ]);
 
 function isValidEntry(value: unknown): value is JournalEntry {

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "nvidia-overlay",
+  "name": "NVIDIA App & Overlay cache repair",
+  "targetType": "app",
+  "description": "Clears explicit leaf UI caches for NVIDIA App and Overlay (leaving accounts and cookies intact) and links to Graphics settings. Refuses to clean while running.",
+  "actions": [
+    {
+      "id": "clear-nv-app-cache",
+      "type": "clear-cache-folder",
+      "label": "Clear NVIDIA App leaf caches",
+      "description": "Uses the exact same allowlist and running-process block (nvidia app.exe, nvidia overlay.exe) as Clean.",
+      "cleanerId": "nvidia-app-cache"
+    },
+    {
+      "id": "clear-nv-overlay-cache",
+      "type": "clear-cache-folder",
+      "label": "Clear NVIDIA Overlay leaf caches",
+      "description": "Uses the exact same allowlist and running-process block (nvidia overlay.exe) as Clean.",
+      "cleanerId": "nvidia-overlay-cache"
+    },
+    {
+      "id": "open-graphics-settings",
+      "type": "open-settings-page",
+      "label": "Open Windows Graphics settings",
+      "description": "Opens the documented Windows Graphics settings page.",
+      "uri": "ms-settings:display-advancedgraphics"
+    }
+  ]
+}

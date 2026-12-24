@@ -1,10 +1,12 @@
-import { app, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import {
   IPC_CHANNELS,
   type AppVersionInfo,
   type BackgroundRule,
   type BoostChecklistPrefsDto,
   type BoostSettingsDto,
+  type GameLibraryEntryDto,
+  type GamePriorityLevelDto,
   type SetBulkRuleResultDto,
   type SetRuleResultDto,
   type TweakIdDto,
@@ -20,8 +22,21 @@ import { createBoostEngine, type BoostEngine } from './ops/boost/boostEngine';
 import { executeClean } from './ops/cleaners/cleaner';
 import { createCleanLogStore } from './ops/cleaners/cleanLog';
 import { scanCleaners, type InternalCleanScanSnapshot } from './ops/cleaners/scanner';
+import { detectAllGames } from './ops/games/detectors';
+import { runFixRecipe } from './ops/games/fixerEngine';
+import { ALLOWED_SETTINGS_URIS, loadBundledFixRecipes } from './ops/games/fixerLoader';
+import {
+  launchGameWithPriority,
+  listSavedPriorities,
+  removePermanentPriority,
+  setPermanentPriority,
+} from './ops/games/priority';
+import { createGamesProfileStore } from './ops/games/profileStore';
+import { applySmartBalanceCycle } from './ops/games/smartBalance';
+import { isAllowedLauncherUri, type DetectedGame, type GameProfileRecord } from './ops/games/types';
 import { createJournalStore, type JournalStore } from './ops/journal';
 import { revertAllAnyPending, revertAnyJournalEntry } from './ops/journalDispatcher';
+import { getDefaultPrivacyGuard } from './ops/privacyGuard';
 import { applyTweakWithJournal, listTweaks } from './ops/tweaks';
 
 const VALID_TWEAK_IDS = new Set<string>(['game-mode', 'pointer-precision', 'pause-notifications']);
@@ -161,7 +176,69 @@ export function registerIpcHandlers(
   const rulesStore = options.rulesStore ?? createRulesStore();
   const boostEngine = options.boostEngine ?? createBoostEngine({ journal, rulesStore });
   const cleanLogStore = createCleanLogStore();
+  const gamesStore = createGamesProfileStore();
+  const privacyGuard = getDefaultPrivacyGuard();
   let lastCleanScan: InternalCleanScanSnapshot | null = null;
+  let lastDetectedMap = new Map<string, DetectedGame>();
+
+  const toLibraryDto = (
+    profile: GameProfileRecord,
+    hiddenSet: ReadonlySet<string>,
+  ): GameLibraryEntryDto => ({
+    ...profile,
+    hidden: hiddenSet.has(profile.id),
+  });
+
+  const buildLibraryResponse = async () => {
+    const [detected, store] = await Promise.all([detectAllGames(), gamesStore.load()]);
+    lastDetectedMap = new Map(detected.games.map((g) => [g.id, g]));
+    const hiddenSet = new Set(store.hiddenIds);
+    const merged: GameLibraryEntryDto[] = [];
+
+    for (const d of detected.games) {
+      const saved = store.profiles[d.id];
+      const entry: GameProfileRecord = saved
+        ? {
+            ...d,
+            ...saved,
+            // Refresh live install/URI hints from detector while keeping user preferences.
+            installDir: d.installDir || saved.installDir,
+            exePath: saved.exePath || d.exePath,
+            exeName: saved.exeName || d.exeName,
+            launchUri: d.launchUri || saved.launchUri,
+            verifyUri: d.verifyUri || saved.verifyUri,
+            antiCheatHint: d.antiCheatHint || saved.antiCheatHint,
+            antiCheatReason: d.antiCheatReason || saved.antiCheatReason,
+          }
+        : {
+            ...d,
+            priority: 'normal',
+            boostOnLaunch: false,
+            smartBalance: false,
+            pinned: false,
+            sortOrder: 9999,
+          };
+      merged.push(toLibraryDto(entry, hiddenSet));
+    }
+
+    for (const p of Object.values(store.profiles)) {
+      if (p.isManual && !lastDetectedMap.has(p.id)) {
+        merged.push(toLibraryDto(p, hiddenSet));
+      }
+    }
+
+    merged.sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+      return a.name.localeCompare(b.name);
+    });
+
+    return {
+      games: merged,
+      launchers: detected.launchers,
+      hiddenCount: merged.filter((g) => g.hidden).length,
+    };
+  };
 
   ipcMain.handle(IPC_CHANNELS.APP_GET_VERSION, (event): AppVersionInfo => {
     assertTrustedSender(event, getMainWindow);
@@ -389,6 +466,300 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.CLEAN_GET_LOG, async (event) => {
     assertTrustedSender(event, getMainWindow);
     return cleanLogStore.load();
+  });
+
+  // Library, High Priority Mode & Game Fixer IPC handlers
+  ipcMain.handle(IPC_CHANNELS.GAMES_DETECT, async (event) => {
+    assertTrustedSender(event, getMainWindow);
+    return buildLibraryResponse();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.GAMES_PICK_EXE, async (event) => {
+    const win = assertTrustedSender(event, getMainWindow);
+    const picked = await dialog.showOpenDialog(win, {
+      title: 'Select game executable',
+      properties: ['openFile'],
+      filters: [{ name: 'Windows Executables', extensions: ['exe'] }],
+    });
+    if (picked.canceled || picked.filePaths.length === 0) return null;
+    const target = picked.filePaths[0];
+    const check = await privacyGuard.checkPath(target, 'read');
+    if (!check.allowed) {
+      return null;
+    }
+    return target;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.GAMES_ADD_MANUAL, async (event, input: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (!input || typeof input !== 'object') {
+      return { status: 'error', message: 'Invalid game details.' };
+    }
+    const data = input as {
+      name?: unknown;
+      exePath?: unknown;
+      priority?: unknown;
+      launchArgs?: unknown;
+    };
+    if (typeof data.name !== 'string' || typeof data.exePath !== 'string') {
+      return { status: 'error', message: 'Name and executable path are required.' };
+    }
+    try {
+      const added = await gamesStore.addManualGame({
+        name: data.name,
+        exePath: data.exePath,
+        priority:
+          data.priority === 'above-normal' || data.priority === 'high' || data.priority === 'normal'
+            ? data.priority
+            : 'normal',
+        launchArgs: typeof data.launchArgs === 'string' ? data.launchArgs : undefined,
+      });
+      const store = await gamesStore.load();
+      return { status: 'added', game: toLibraryDto(added, new Set(store.hiddenIds)) };
+    } catch (err) {
+      return { status: 'error', message: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.GAMES_REMOVE_MANUAL, async (event, id: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (typeof id !== 'string') return false;
+    return gamesStore.removeManualGame(id);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.GAMES_UPDATE_PROFILE, async (event, id: unknown, patch: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (typeof id !== 'string' || !patch || typeof patch !== 'object') {
+      return { status: 'error', message: 'Invalid profile update.' };
+    }
+    try {
+      const raw = patch as Partial<GameProfileRecord>;
+      const safePatch: Partial<GameProfileRecord> = {};
+      if (typeof raw.name === 'string' && raw.name.trim()) safePatch.name = raw.name.trim();
+      if (raw.priority === 'normal' || raw.priority === 'above-normal' || raw.priority === 'high') {
+        safePatch.priority = raw.priority;
+      }
+      if (typeof raw.boostOnLaunch === 'boolean') safePatch.boostOnLaunch = raw.boostOnLaunch;
+      if (typeof raw.smartBalance === 'boolean') safePatch.smartBalance = raw.smartBalance;
+      if (typeof raw.pinned === 'boolean') safePatch.pinned = raw.pinned;
+      if (typeof raw.launchArgs === 'string') safePatch.launchArgs = raw.launchArgs;
+
+      const updated = await gamesStore.upsertProfile(id, safePatch, lastDetectedMap.get(id));
+      const store = await gamesStore.load();
+      return { status: 'updated', game: toLibraryDto(updated, new Set(store.hiddenIds)) };
+    } catch (err) {
+      return { status: 'error', message: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.GAMES_SET_HIDDEN, async (event, id: unknown, hidden: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (typeof id !== 'string' || typeof hidden !== 'boolean') return;
+    await gamesStore.setHidden(id, hidden);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.GAMES_SAVE_ORDER, async (event, orderedIds: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (!Array.isArray(orderedIds) || orderedIds.some((x) => typeof x !== 'string')) return;
+    await gamesStore.saveOrder(orderedIds as string[]);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.GAMES_OPEN_FOLDER, async (event, dirPath: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (typeof dirPath !== 'string' || !dirPath.trim()) {
+      return { ok: false, message: 'Folder path is missing.' };
+    }
+    const check = await privacyGuard.checkPath(dirPath, 'list');
+    if (!check.allowed) {
+      return { ok: false, message: check.reason ?? 'Blocked by privacy guard.' };
+    }
+    const errText = await shell.openPath(check.resolvedPath);
+    return errText ? { ok: false, message: errText } : { ok: true };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.GAMES_VERIFY_FILES, async (event, id: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (typeof id !== 'string') return { ok: false, message: 'Invalid game ID.' };
+    const game = lastDetectedMap.get(id);
+    if (!game?.verifyUri || !isAllowedLauncherUri(game.verifyUri)) {
+      return { ok: false, message: 'File verification is only available for Steam games.' };
+    }
+    await shell.openExternal(game.verifyUri);
+    return { ok: true, message: `Opened Steam verification for ${game.name}.` };
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.GAMES_LAUNCH,
+    async (event, id: unknown, overridePriority?: unknown) => {
+      assertTrustedSender(event, getMainWindow);
+      if (typeof id !== 'string') return { status: 'error', message: 'Invalid game ID.' };
+      const store = await gamesStore.load();
+      const detected = lastDetectedMap.get(id);
+      const saved = store.profiles[id];
+      const profile: GameProfileRecord | undefined = saved
+        ? {
+            ...saved,
+            installDir: detected?.installDir || saved.installDir,
+            exePath: saved.exePath || detected?.exePath,
+            exeName: saved.exeName || detected?.exeName,
+            launchUri: detected?.launchUri || saved.launchUri,
+            verifyUri: detected?.verifyUri || saved.verifyUri,
+          }
+        : detected
+          ? {
+              ...detected,
+              priority: 'normal',
+              boostOnLaunch: false,
+              smartBalance: false,
+              pinned: false,
+              sortOrder: 0,
+            }
+          : undefined;
+      if (!profile) {
+        return { status: 'error', message: 'Game not found. Refresh the library first.' };
+      }
+
+      const priority: GamePriorityLevelDto =
+        overridePriority === 'high' ||
+        overridePriority === 'above-normal' ||
+        overridePriority === 'normal'
+          ? overridePriority
+          : profile.priority;
+
+      if (profile.boostOnLaunch) {
+        await boostEngine.applyBoost('manual', profile.exeName).catch(() => undefined);
+      }
+
+      const result = await launchGameWithPriority(profile, priority, {
+        openExternalFn: async (uri) => {
+          if (!isAllowedLauncherUri(uri)) {
+            throw new Error('Blocked disallowed launcher URI.');
+          }
+          await shell.openExternal(uri);
+        },
+      });
+
+      if (result.status === 'launched' && profile.smartBalance && profile.exeName) {
+        const rules = await rulesStore.load();
+        const procs = await listRunningProcesses(rules).catch(() => []);
+        await applySmartBalanceCycle(procs, { activeGameExe: profile.exeName, journal }).catch(
+          () => undefined,
+        );
+      }
+      return result;
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.PRIORITY_LIST_SAVED, async (event) => {
+    assertTrustedSender(event, getMainWindow);
+    return listSavedPriorities({ journal });
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.PRIORITY_SET_PERMANENT,
+    async (event, exeName: unknown, priority: unknown, confirmed: unknown) => {
+      assertTrustedSender(event, getMainWindow);
+      if (typeof exeName !== 'string') {
+        return { status: 'error', message: 'Executable name is required.' };
+      }
+      if (priority !== 'normal' && priority !== 'above-normal' && priority !== 'high') {
+        return { status: 'error', message: 'Invalid priority level.' };
+      }
+      const elev = await checkElevationStatus();
+      return setPermanentPriority(exeName, priority, {
+        confirmed: confirmed === true,
+        isAdmin: elev.isAdmin,
+        journal,
+      });
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.PRIORITY_REMOVE_PERMANENT, async (event, exeName: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (typeof exeName !== 'string') {
+      return { status: 'error', message: 'Executable name is required.' };
+    }
+    const elev = await checkElevationStatus();
+    return removePermanentPriority(exeName, { isAdmin: elev.isAdmin, journal });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.PRIORITY_SMART_BALANCE_RUN, async (event, activeGameExe: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (typeof activeGameExe !== 'string' || !activeGameExe.trim()) {
+      return { lowered: 0, skipped: 0 };
+    }
+    const rules = await rulesStore.load();
+    const procs = await listRunningProcesses(rules);
+    const out = await applySmartBalanceCycle(procs, { activeGameExe, journal });
+    return { lowered: out.lowered.length, skipped: out.skipped.length };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.FIXER_LIST_RECIPES, async (event) => {
+    assertTrustedSender(event, getMainWindow);
+    return loadBundledFixRecipes();
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.FIXER_RUN_RECIPE,
+    async (
+      event,
+      recipeId: unknown,
+      opts?: { exePath?: unknown; confirmCacheDelete?: unknown },
+    ) => {
+      assertTrustedSender(event, getMainWindow);
+      if (typeof recipeId !== 'string') {
+        return {
+          recipeId: String(recipeId),
+          pendingCacheConfirmation: false,
+          steps: [
+            {
+              actionId: 'invalid',
+              type: 'open-settings-page',
+              label: 'Recipe lookup',
+              status: 'error',
+              message: 'Invalid recipe ID.',
+            },
+          ],
+        };
+      }
+      const recipes = await loadBundledFixRecipes();
+      const recipe = recipes.find((r) => r.id === recipeId);
+      if (!recipe) {
+        return {
+          recipeId,
+          pendingCacheConfirmation: false,
+          steps: [
+            {
+              actionId: 'missing',
+              type: 'open-settings-page',
+              label: 'Recipe lookup',
+              status: 'error',
+              message: `Unknown fix recipe: ${recipeId}`,
+            },
+          ],
+        };
+      }
+      return runFixRecipe(recipe, {
+        exePath:
+          typeof opts?.exePath === 'string' && opts.exePath.trim() ? opts.exePath : undefined,
+        confirmCacheDelete: opts?.confirmCacheDelete === true,
+        journal,
+        openExternalFn: async (uri) => {
+          if (!ALLOWED_SETTINGS_URIS.has(uri)) {
+            throw new Error(`Disallowed settings URI: ${uri}`);
+          }
+          await shell.openExternal(uri);
+        },
+      });
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.FIXER_REVERT_ENTRY, async (event, entryId: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (typeof entryId !== 'string' || entryId.length === 0) {
+      return { status: 'error', message: 'Invalid journal entry ID.' };
+    }
+    return revertAnyJournalEntry(entryId, { journal });
   });
 
   ipcMain.handle(IPC_CHANNELS.WINDOW_MINIMIZE, (event) => {

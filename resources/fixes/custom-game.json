@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "custom-game",
+  "name": "Custom game compatibility fix",
+  "targetType": "game",
+  "description": "Applies reversible per-app compatibility flags and GPU preference under HKCU for any executable you choose.",
+  "actions": [
+    {
+      "id": "disable-fso",
+      "type": "set-compat-flag",
+      "label": "Disable fullscreen optimizations",
+      "description": "Adds DISABLEDXMAXIMIZEDWINDOWEDMODE for the selected executable under HKCU.",
+      "flag": "DISABLEDXMAXIMIZEDWINDOWEDMODE"
+    },
+    {
+      "id": "high-dpi-aware",
+      "type": "set-compat-flag",
+      "label": "Application-controlled high DPI scaling",
+      "description": "Adds HIGHDPIAWARE for the selected executable under HKCU.",
+      "flag": "HIGHDPIAWARE"
+    },
+    {
+      "id": "high-perf-gpu",
+      "type": "set-gpu-preference",
+      "label": "Set High-performance GPU preference",
+      "description": "Sets GpuPreference=2 for the selected executable under HKCU.",
+      "preference": "high-performance"
+    }
+  ]
+}

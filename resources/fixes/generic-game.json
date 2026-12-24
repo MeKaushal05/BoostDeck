@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "generic-game",
+  "name": "Standard game optimizations",
+  "targetType": "game",
+  "description": "Applies reversible per-app display and GPU hints, optionally clears the DirectX shader cache, and links to Windows Graphics settings.",
+  "actions": [
+    {
+      "id": "disable-fso",
+      "type": "set-compat-flag",
+      "label": "Disable fullscreen optimizations",
+      "description": "Adds DISABLEDXMAXIMIZEDWINDOWEDMODE for this game under HKCU without replacing existing flags.",
+      "flag": "DISABLEDXMAXIMIZEDWINDOWEDMODE"
+    },
+    {
+      "id": "high-perf-gpu",
+      "type": "set-gpu-preference",
+      "label": "Set High-performance GPU preference",
+      "description": "Sets GpuPreference=2 for this executable under HKCU so Windows picks the discrete GPU.",
+      "preference": "high-performance"
+    },
+    {
+      "id": "clear-d3d-cache",
+      "type": "clear-cache-folder",
+      "label": "Clear DirectX shader cache",
+      "description": "Previews and permanently removes compiled Direct3D shader cache files (rebuilt automatically).",
+      "cleanerId": "directx-shader"
+    },
+    {
+      "id": "open-graphics-settings",
+      "type": "open-settings-page",
+      "label": "Open Windows Graphics settings",
+      "description": "Opens the documented Windows Graphics settings page to verify GPU preferences.",
+      "uri": "ms-settings:display-advancedgraphics"
+    }
+  ]
+}

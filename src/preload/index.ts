@@ -44,6 +44,33 @@ const api: BoostDeckApi = {
       ipcRenderer.invoke(IPC_CHANNELS.CLEAN_EXECUTE, cleanerIds, confirmed),
     getLog: () => ipcRenderer.invoke(IPC_CHANNELS.CLEAN_GET_LOG),
   },
+  games: {
+    detect: () => ipcRenderer.invoke(IPC_CHANNELS.GAMES_DETECT),
+    pickExe: () => ipcRenderer.invoke(IPC_CHANNELS.GAMES_PICK_EXE),
+    addManual: (input) => ipcRenderer.invoke(IPC_CHANNELS.GAMES_ADD_MANUAL, input),
+    removeManual: (id) => ipcRenderer.invoke(IPC_CHANNELS.GAMES_REMOVE_MANUAL, id),
+    updateProfile: (id, patch) => ipcRenderer.invoke(IPC_CHANNELS.GAMES_UPDATE_PROFILE, id, patch),
+    setHidden: (id, hidden) => ipcRenderer.invoke(IPC_CHANNELS.GAMES_SET_HIDDEN, id, hidden),
+    saveOrder: (orderedIds) => ipcRenderer.invoke(IPC_CHANNELS.GAMES_SAVE_ORDER, orderedIds),
+    openFolder: (dirPath) => ipcRenderer.invoke(IPC_CHANNELS.GAMES_OPEN_FOLDER, dirPath),
+    verifyFiles: (id) => ipcRenderer.invoke(IPC_CHANNELS.GAMES_VERIFY_FILES, id),
+    launch: (id, priority) => ipcRenderer.invoke(IPC_CHANNELS.GAMES_LAUNCH, id, priority),
+  },
+  priority: {
+    listSaved: () => ipcRenderer.invoke(IPC_CHANNELS.PRIORITY_LIST_SAVED),
+    setPermanent: (exeName, priority, confirmed) =>
+      ipcRenderer.invoke(IPC_CHANNELS.PRIORITY_SET_PERMANENT, exeName, priority, confirmed),
+    removePermanent: (exeName) =>
+      ipcRenderer.invoke(IPC_CHANNELS.PRIORITY_REMOVE_PERMANENT, exeName),
+    runSmartBalance: (activeGameExe) =>
+      ipcRenderer.invoke(IPC_CHANNELS.PRIORITY_SMART_BALANCE_RUN, activeGameExe),
+  },
+  fixer: {
+    listRecipes: () => ipcRenderer.invoke(IPC_CHANNELS.FIXER_LIST_RECIPES),
+    runRecipe: (recipeId, options) =>
+      ipcRenderer.invoke(IPC_CHANNELS.FIXER_RUN_RECIPE, recipeId, options),
+    revertEntry: (entryId) => ipcRenderer.invoke(IPC_CHANNELS.FIXER_REVERT_ENTRY, entryId),
+  },
   window: {
     minimize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_MINIMIZE),
     toggleMaximize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_TOGGLE_MAXIMIZE),

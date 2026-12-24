@@ -2,6 +2,8 @@ import { checkAccountContext } from './accountCheck';
 import { revertBackgroundJournalEntry } from './background/rulesEngine';
 import { revertStartupEntry } from './background/startup';
 import type { ExecRunner } from './exec';
+import { revertCompatFixJournalEntry } from './games/fixerEngine';
+import { revertIfeoJournalEntry } from './games/priority';
 import { createJournalStore, type JournalStore } from './journal';
 import { setActivePowerPlan } from './power';
 import type { PrivacyGuard } from './privacyGuard';
@@ -50,7 +52,10 @@ export async function revertAnyJournalEntry(
     });
   }
 
-  if (!options.skipAccountCheck && entry.kind === 'startup') {
+  if (
+    !options.skipAccountCheck &&
+    (entry.kind === 'startup' || entry.kind === 'compat-fix' || entry.kind === 'ifeo')
+  ) {
     const account = await checkAccountContext(options.exec);
     if (account.mismatch) {
       return {
@@ -70,6 +75,43 @@ export async function revertAnyJournalEntry(
         exec: options.exec,
         guard: options.guard,
       });
+      note = outcome.note;
+    } else if (entry.kind === 'ifeo') {
+      const outcome = await revertIfeoJournalEntry(entry, {
+        exec: options.exec,
+        force: options.force,
+      });
+      if (outcome.status === 'refused-debugger') {
+        return { status: 'error', message: outcome.note ?? 'IFEO Debugger value is present.' };
+      }
+      if (outcome.status === 'conflict') {
+        return {
+          status: 'conflict',
+          entryId: entry.id,
+          tweakName: entry.label,
+          message: `${entry.label} was changed outside BoostDeck. Overwrite?`,
+          currentLabel: outcome.currentLabel ?? 'Unknown',
+          expectedAppliedLabel: outcome.expectedLabel ?? 'Unknown',
+          previousLabel: outcome.previousLabel ?? 'Unknown',
+        };
+      }
+      note = outcome.note;
+    } else if (entry.kind === 'compat-fix') {
+      const outcome = await revertCompatFixJournalEntry(entry, {
+        exec: options.exec,
+        force: options.force,
+      });
+      if (outcome.status === 'conflict') {
+        return {
+          status: 'conflict',
+          entryId: entry.id,
+          tweakName: entry.label,
+          message: outcome.note ?? `${entry.label} was changed outside BoostDeck.`,
+          currentLabel: 'Modified externally',
+          expectedAppliedLabel: 'BoostDeck value',
+          previousLabel: 'Previous snapshot',
+        };
+      }
       note = outcome.note;
     } else if (entry.kind === 'power') {
       const prev = entry.previous as PowerJournalPrevious;

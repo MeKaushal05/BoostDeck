@@ -1,15 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import {
-  Activity,
-  Archive,
-  Compass,
-  Gamepad2,
-  HardDrive,
-  LayoutGrid,
-  RotateCcw,
-  Wrench,
-} from 'lucide-react';
+import { Activity, Archive, Compass, Gamepad2, HardDrive, RotateCcw } from 'lucide-react';
 import { WindowChrome, type NavRouteId } from './components/WindowChrome';
 import { CommandPalette } from './components/CommandPalette';
 import { Button } from './components/Primitives';
@@ -20,6 +11,10 @@ import { BackgroundPreview } from './previews/BackgroundPreview';
 import { BackgroundPage } from './pages/BackgroundPage';
 import { CleanPage } from './pages/CleanPage';
 import { CleanPreview } from './previews/CleanPreview';
+import { FixerPage } from './pages/FixerPage';
+import { FixerPreview } from './previews/FixerPreview';
+import { LibraryPage } from './pages/LibraryPage';
+import { LibraryPreview } from './previews/LibraryPreview';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TweaksPage } from './pages/TweaksPage';
@@ -221,41 +216,17 @@ function AppShell() {
           <Route
             path="/library"
             element={
-              <PlaceholderPage
-                title="Game Library"
-                status="Planned"
-                icon={LayoutGrid}
-                summary="One unified library across PC launchers plus per-game priority profiles."
-                scopeNotes={[
-                  'Detects installed games from Steam, Epic, Xbox app, EA App, Ubisoft Connect, Roblox, GOG Galaxy, and manual .exe additions.',
-                  'Per-game profiles: launch priority, permanent IFEO PerfOptions priority, boost-on-launch, and launch options.',
-                  'Steam userdata folder shortcuts and steam://validate/<appid> verification.',
-                ]}
-                guardrail="Only PerfOptions (CpuPriorityClass) is ever written for IFEO priorities — never any debugger value, never game memory hooks."
-                onGoToBoost={() => handleSelectRoute('boost')}
+              <LibraryPage
+                onJournalChanged={loadPendingJournal}
+                onOpenFixer={() => handleSelectRoute('fix')}
               />
             }
           />
+          <Route path="/preview/library" element={<LibraryPreview />} />
           <Route path="/clean" element={<CleanPage />} />
           <Route path="/preview/clean" element={<CleanPreview />} />
-          <Route
-            path="/fix"
-            element={
-              <PlaceholderPage
-                title="Game Fixer"
-                status="Planned"
-                icon={Wrench}
-                summary="Readable JSON fix recipes for games, launchers, and custom .exe targets."
-                scopeNotes={[
-                  'Steps include per-game shader cache clear, backed-up config reset, verify files, run-as-admin, and fullscreen optimization toggle.',
-                  'Checks Visual C++ / DirectX runtimes and firewall rules without downloading untrusted binaries.',
-                  '"Attempt all fixes" logs every step and backs up changed files first.',
-                ]}
-                guardrail="Every recipe path is verified against privacyGuard.ts by automated unit tests."
-                onGoToBoost={() => handleSelectRoute('boost')}
-              />
-            }
-          />
+          <Route path="/fix" element={<FixerPage onJournalChanged={loadPendingJournal} />} />
+          <Route path="/preview/fix" element={<FixerPreview />} />
           <Route path="/tweaks" element={<TweaksPage onJournalChanged={loadPendingJournal} />} />
           <Route
             path="/diagnose"

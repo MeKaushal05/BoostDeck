@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "steam-client",
+  "name": "Steam client cache repair",
+  "targetType": "launcher",
+  "description": "Clears Steam's explicit leaf web caches (never cookies, logins, or game saves) and links to Game Mode settings. Refuses to clean while Steam is running.",
+  "actions": [
+    {
+      "id": "clear-steam-web-cache",
+      "type": "clear-cache-folder",
+      "label": "Clear Steam embedded web leaf caches",
+      "description": "Uses the exact same allowlist and running-process block (steam.exe, steamwebhelper.exe) as Clean.",
+      "cleanerId": "steam-web-cache"
+    },
+    {
+      "id": "open-game-mode",
+      "type": "open-settings-page",
+      "label": "Open Windows Game Mode settings",
+      "description": "Opens the documented Windows Game Mode settings page.",
+      "uri": "ms-settings:gaming-gamemode"
+    }
+  ]
+}

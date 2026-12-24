@@ -183,6 +183,7 @@ async function runShellCapture(outDir: string): Promise<void> {
     ['clean', '/clean'],
     ['tweaks', '/tweaks'],
     ['library', '/library'],
+    ['fix', '/fix'],
     ['settings', '/settings'],
   ];
 

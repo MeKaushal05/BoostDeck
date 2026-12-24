@@ -26,6 +26,23 @@ export const IPC_CHANNELS = {
   CLEAN_SCAN: 'boostdeck:clean:scan',
   CLEAN_EXECUTE: 'boostdeck:clean:execute',
   CLEAN_GET_LOG: 'boostdeck:clean:get-log',
+  GAMES_DETECT: 'boostdeck:games:detect',
+  GAMES_PICK_EXE: 'boostdeck:games:pick-exe',
+  GAMES_ADD_MANUAL: 'boostdeck:games:add-manual',
+  GAMES_REMOVE_MANUAL: 'boostdeck:games:remove-manual',
+  GAMES_UPDATE_PROFILE: 'boostdeck:games:update-profile',
+  GAMES_SET_HIDDEN: 'boostdeck:games:set-hidden',
+  GAMES_SAVE_ORDER: 'boostdeck:games:save-order',
+  GAMES_OPEN_FOLDER: 'boostdeck:games:open-folder',
+  GAMES_VERIFY_FILES: 'boostdeck:games:verify-files',
+  GAMES_LAUNCH: 'boostdeck:games:launch',
+  PRIORITY_LIST_SAVED: 'boostdeck:priority:list-saved',
+  PRIORITY_SET_PERMANENT: 'boostdeck:priority:set-permanent',
+  PRIORITY_REMOVE_PERMANENT: 'boostdeck:priority:remove-permanent',
+  PRIORITY_SMART_BALANCE_RUN: 'boostdeck:priority:smart-balance-run',
+  FIXER_LIST_RECIPES: 'boostdeck:fixer:list-recipes',
+  FIXER_RUN_RECIPE: 'boostdeck:fixer:run-recipe',
+  FIXER_REVERT_ENTRY: 'boostdeck:fixer:revert-entry',
   WINDOW_MINIMIZE: 'boostdeck:window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'boostdeck:window:toggle-maximize',
   WINDOW_CLOSE: 'boostdeck:window:close',
@@ -373,6 +390,115 @@ export interface CleanRunLogDto {
 export type CleanExecuteResultDto =
   { status: 'completed'; log: CleanRunLogDto } | { status: 'error'; message: string };
 
+export type GameLauncherIdDto =
+  'steam' | 'epic' | 'xbox' | 'ea' | 'ubisoft' | 'roblox' | 'gog' | 'manual';
+
+export type GamePriorityLevelDto = 'normal' | 'above-normal' | 'high';
+
+export interface GameLibraryEntryDto {
+  id: string;
+  name: string;
+  launcher: GameLauncherIdDto;
+  launcherAppId?: string;
+  installDir: string;
+  exePath?: string;
+  exeName?: string;
+  launchUri?: string;
+  verifyUri?: string;
+  launchArgs?: string;
+  priority: GamePriorityLevelDto;
+  boostOnLaunch: boolean;
+  smartBalance: boolean;
+  pinned: boolean;
+  sortOrder: number;
+  hidden: boolean;
+  antiCheatHint: boolean;
+  antiCheatReason?: string;
+  isManual: boolean;
+}
+
+export interface LauncherSummaryDto {
+  launcher: GameLauncherIdDto;
+  label: string;
+  foundCount: number;
+  note?: string;
+}
+
+export interface GameLibraryDto {
+  games: GameLibraryEntryDto[];
+  launchers: LauncherSummaryDto[];
+  hiddenCount: number;
+}
+
+export interface SavedPriorityDto {
+  exeName: string;
+  cpuPriorityClass: number;
+  priority: GamePriorityLevelDto | 'other';
+  hasDebugger: boolean;
+  managedByBoostDeck: boolean;
+  pendingEntryId: string | null;
+}
+
+export type SetPermanentPriorityResultDto =
+  | {
+      status: 'applied';
+      exeName: string;
+      priority: GamePriorityLevelDto;
+      entryId: string;
+      dword: number;
+    }
+  | { status: 'refused-locked' | 'refused-debugger' | 'needs-admin' | 'error'; message: string };
+
+export type RemovePermanentPriorityResultDto = {
+  status: 'removed' | 'refused-debugger' | 'needs-admin' | 'error';
+  message: string;
+};
+
+export interface LaunchGameResultDto {
+  status: 'launched' | 'error';
+  launchMode?: 'launcher-uri' | 'standard-user-exe';
+  pid?: number;
+  appliedPriority?: string;
+  message: string;
+}
+
+export interface FixRecipeActionDto {
+  id: string;
+  type: 'set-compat-flag' | 'set-gpu-preference' | 'clear-cache-folder' | 'open-settings-page';
+  label: string;
+  description: string;
+  flag?: 'DISABLEDXMAXIMIZEDWINDOWEDMODE' | 'HIGHDPIAWARE';
+  preference?: 'high-performance' | 'power-saving' | 'default';
+  cleanerId?: string;
+  uri?: string;
+}
+
+export interface FixRecipeDto {
+  schemaVersion: 1;
+  id: string;
+  name: string;
+  targetType: 'game' | 'launcher' | 'app';
+  description: string;
+  actions: FixRecipeActionDto[];
+}
+
+export interface FixStepLogDto {
+  actionId: string;
+  type: FixRecipeActionDto['type'];
+  label: string;
+  status: 'applied' | 'skipped' | 'needs-confirmation' | 'blocked-running' | 'opened' | 'error';
+  message: string;
+  entryId?: string;
+  previewFiles?: number;
+  previewBytes?: number;
+}
+
+export interface RunFixRecipeResultDto {
+  recipeId: string;
+  steps: FixStepLogDto[];
+  pendingCacheConfirmation: boolean;
+}
+
 export interface BoostDeckApi {
   app: {
     getVersion: () => Promise<AppVersionInfo>;
@@ -414,6 +540,53 @@ export interface BoostDeckApi {
     scan: () => Promise<CleanScanResultDto>;
     execute: (cleanerIds: string[], confirmed: boolean) => Promise<CleanExecuteResultDto>;
     getLog: () => Promise<CleanRunLogDto | null>;
+  };
+  games: {
+    detect: () => Promise<GameLibraryDto>;
+    pickExe: () => Promise<string | null>;
+    addManual: (input: {
+      name: string;
+      exePath: string;
+      priority?: GamePriorityLevelDto;
+      launchArgs?: string;
+    }) => Promise<
+      { status: 'added'; game: GameLibraryEntryDto } | { status: 'error'; message: string }
+    >;
+    removeManual: (id: string) => Promise<boolean>;
+    updateProfile: (
+      id: string,
+      patch: Partial<
+        Pick<
+          GameLibraryEntryDto,
+          'name' | 'priority' | 'boostOnLaunch' | 'smartBalance' | 'pinned' | 'launchArgs'
+        >
+      >,
+    ) => Promise<
+      { status: 'updated'; game: GameLibraryEntryDto } | { status: 'error'; message: string }
+    >;
+    setHidden: (id: string, hidden: boolean) => Promise<void>;
+    saveOrder: (orderedIds: string[]) => Promise<void>;
+    openFolder: (dirPath: string) => Promise<{ ok: boolean; message?: string }>;
+    verifyFiles: (id: string) => Promise<{ ok: boolean; message?: string }>;
+    launch: (id: string, priority?: GamePriorityLevelDto) => Promise<LaunchGameResultDto>;
+  };
+  priority: {
+    listSaved: () => Promise<SavedPriorityDto[]>;
+    setPermanent: (
+      exeName: string,
+      priority: GamePriorityLevelDto,
+      confirmed: boolean,
+    ) => Promise<SetPermanentPriorityResultDto>;
+    removePermanent: (exeName: string) => Promise<RemovePermanentPriorityResultDto>;
+    runSmartBalance: (activeGameExe: string) => Promise<{ lowered: number; skipped: number }>;
+  };
+  fixer: {
+    listRecipes: () => Promise<FixRecipeDto[]>;
+    runRecipe: (
+      recipeId: string,
+      options?: { exePath?: string; confirmCacheDelete?: boolean },
+    ) => Promise<RunFixRecipeResultDto>;
+    revertEntry: (entryId: string) => Promise<RevertTweakResultDto>;
   };
   window: {
     minimize: () => Promise<void>;
