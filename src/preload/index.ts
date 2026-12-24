@@ -30,6 +30,14 @@ const api: BoostDeckApi = {
     listServices: () => ipcRenderer.invoke(IPC_CHANNELS.BG_LIST_SERVICES),
     revertEntry: (entryId) => ipcRenderer.invoke(IPC_CHANNELS.BG_REVERT_ENTRY, entryId),
   },
+  boost: {
+    getStatus: () => ipcRenderer.invoke(IPC_CHANNELS.BOOST_GET_STATUS),
+    getTelemetry: () => ipcRenderer.invoke(IPC_CHANNELS.BOOST_GET_TELEMETRY),
+    apply: () => ipcRenderer.invoke(IPC_CHANNELS.BOOST_APPLY),
+    restore: (options) => ipcRenderer.invoke(IPC_CHANNELS.BOOST_RESTORE, options),
+    updateSettings: (patch) => ipcRenderer.invoke(IPC_CHANNELS.BOOST_UPDATE_SETTINGS, patch),
+    updateChecklist: (patch) => ipcRenderer.invoke(IPC_CHANNELS.BOOST_UPDATE_CHECKLIST, patch),
+  },
   window: {
     minimize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_MINIMIZE),
     toggleMaximize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_TOGGLE_MAXIMIZE),

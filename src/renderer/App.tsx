@@ -16,6 +16,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { Button } from './components/Primitives';
 import { DesignSystemPreview } from './previews/DesignSystemPreview';
 import { BoostPreview } from './previews/BoostPreview';
+import { BoostPage } from './pages/BoostPage';
 import { BackgroundPreview } from './previews/BackgroundPreview';
 import { BackgroundPage } from './pages/BackgroundPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
@@ -205,7 +206,7 @@ function AppShell() {
           </div>
         )}
         <Routes>
-          <Route path="/" element={<BoostPreview key={boostState} initialState={boostState} />} />
+          <Route path="/" element={<BoostPage onJournalChanged={loadPendingJournal} />} />
           <Route
             path="/preview/boost"
             element={<BoostPreview key={boostState} initialState={boostState} />}

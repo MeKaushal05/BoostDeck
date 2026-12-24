@@ -3,6 +3,8 @@ import {
   IPC_CHANNELS,
   type AppVersionInfo,
   type BackgroundRule,
+  type BoostChecklistPrefsDto,
+  type BoostSettingsDto,
   type SetBulkRuleResultDto,
   type SetRuleResultDto,
   type TweakIdDto,
@@ -14,11 +16,12 @@ import { buildRulesPreview } from './ops/background/rulesEngine';
 import { createRulesStore, LockedItemError, type RulesStore } from './ops/background/rulesStore';
 import { listWindowsServices } from './ops/background/services';
 import { listStartupItems, toggleStartupItem } from './ops/background/startup';
+import { createBoostEngine, type BoostEngine } from './ops/boost/boostEngine';
 import { createJournalStore, type JournalStore } from './ops/journal';
 import { revertAllAnyPending, revertAnyJournalEntry } from './ops/journalDispatcher';
 import { applyTweakWithJournal, listTweaks } from './ops/tweaks';
 
-const VALID_TWEAK_IDS = new Set<string>(['game-mode', 'pointer-precision']);
+const VALID_TWEAK_IDS = new Set<string>(['game-mode', 'pointer-precision', 'pause-notifications']);
 const VALID_BG_RULES = new Set<string>([
   'leave',
   'lower_priority',
@@ -147,9 +150,13 @@ export async function handleSetForceClose(
   }
 }
 
-export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): void {
-  const journal = createJournalStore();
-  const rulesStore = createRulesStore();
+export function registerIpcHandlers(
+  getMainWindow: () => BrowserWindow | null,
+  options: { boostEngine?: BoostEngine; journal?: JournalStore; rulesStore?: RulesStore } = {},
+): void {
+  const journal = options.journal ?? createJournalStore();
+  const rulesStore = options.rulesStore ?? createRulesStore();
+  const boostEngine = options.boostEngine ?? createBoostEngine({ journal, rulesStore });
 
   ipcMain.handle(IPC_CHANNELS.APP_GET_VERSION, (event): AppVersionInfo => {
     assertTrustedSender(event, getMainWindow);
@@ -227,10 +234,14 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
 
   ipcMain.handle(IPC_CHANNELS.JOURNAL_REVERT_ALL, async (event, options?: { force?: unknown }) => {
     assertTrustedSender(event, getMainWindow);
-    return revertAllAnyPending({
+    const result = await revertAllAnyPending({
       journal,
       force: options?.force === true,
     });
+    if (result.conflicts.length === 0 && result.failed.length === 0) {
+      await boostEngine.restoreEverything({ force: options?.force === true });
+    }
+    return result;
   });
 
   // Background Manager IPC handlers
@@ -298,6 +309,43 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
       return { status: 'error', message: 'Invalid journal entry ID.' };
     }
     return revertAnyJournalEntry(entryId, { journal });
+  });
+
+  // Boost IPC handlers
+  ipcMain.handle(IPC_CHANNELS.BOOST_GET_STATUS, async (event) => {
+    assertTrustedSender(event, getMainWindow);
+    return boostEngine.getStatus();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.BOOST_GET_TELEMETRY, async (event) => {
+    assertTrustedSender(event, getMainWindow);
+    return boostEngine.getTelemetry();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.BOOST_APPLY, async (event) => {
+    assertTrustedSender(event, getMainWindow);
+    return boostEngine.applyBoost('manual');
+  });
+
+  ipcMain.handle(IPC_CHANNELS.BOOST_RESTORE, async (event, options?: { force?: unknown }) => {
+    assertTrustedSender(event, getMainWindow);
+    return boostEngine.restoreEverything({ force: options?.force === true });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.BOOST_UPDATE_SETTINGS, async (event, patch: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (!patch || typeof patch !== 'object') {
+      return boostEngine.getStatus();
+    }
+    return boostEngine.updateSettings(patch as Partial<Omit<BoostSettingsDto, 'schemaVersion'>>);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.BOOST_UPDATE_CHECKLIST, async (event, patch: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (!patch || typeof patch !== 'object') {
+      return boostEngine.getStatus();
+    }
+    return boostEngine.updateChecklist(patch as Partial<BoostChecklistPrefsDto>);
   });
 
   ipcMain.handle(IPC_CHANNELS.WINDOW_MINIMIZE, (event) => {

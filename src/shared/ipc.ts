@@ -17,6 +17,12 @@ export const IPC_CHANNELS = {
   BG_TOGGLE_STARTUP: 'boostdeck:bg:toggle-startup',
   BG_LIST_SERVICES: 'boostdeck:bg:list-services',
   BG_REVERT_ENTRY: 'boostdeck:bg:revert-entry',
+  BOOST_GET_STATUS: 'boostdeck:boost:get-status',
+  BOOST_GET_TELEMETRY: 'boostdeck:boost:get-telemetry',
+  BOOST_APPLY: 'boostdeck:boost:apply',
+  BOOST_RESTORE: 'boostdeck:boost:restore',
+  BOOST_UPDATE_SETTINGS: 'boostdeck:boost:update-settings',
+  BOOST_UPDATE_CHECKLIST: 'boostdeck:boost:update-checklist',
   WINDOW_MINIMIZE: 'boostdeck:window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'boostdeck:window:toggle-maximize',
   WINDOW_CLOSE: 'boostdeck:window:close',
@@ -47,7 +53,7 @@ export interface AccountContextDto {
   reason?: string;
 }
 
-export type TweakIdDto = 'game-mode' | 'pointer-precision';
+export type TweakIdDto = 'game-mode' | 'pointer-precision' | 'pause-notifications';
 
 export interface TweakDto {
   meta: {
@@ -200,6 +206,101 @@ export interface WindowsServiceDto {
   explanation: string;
 }
 
+export interface BoostChecklistPrefsDto {
+  powerPlan: boolean;
+  preferredPowerPlanGuid: string | null;
+  gameMode: boolean;
+  pauseNotifications: boolean;
+  trimMemory: boolean;
+  trimMemoryExes: string[];
+  applyBackgroundRules: boolean;
+}
+
+export interface BoostSettingsDto {
+  schemaVersion: 1;
+  checklist: BoostChecklistPrefsDto;
+  autoBoostEnabled: boolean;
+  smartSuggestionsEnabled: boolean;
+  minimizeToTray: boolean;
+}
+
+export interface PowerPlanOptionDto {
+  guid: string;
+  name: string;
+  active: boolean;
+  score: number;
+}
+
+export interface BoostMemoryBreakdownDto {
+  totalGb: number;
+  freeGb: number;
+  osGb: number;
+  gameGb: number;
+  bgGb: number;
+}
+
+export interface BoostSessionSnapshotDto {
+  capturedAt: string;
+  memory: BoostMemoryBreakdownDto;
+  bgAppCount: number;
+  cpuPct: number;
+  activeGames: string[];
+}
+
+export interface BoostChecklistItemDto {
+  id: 'power' | 'gamemode' | 'notifications' | 'memory' | 'rules';
+  label: string;
+  before: string;
+  after: string;
+  enabled: boolean;
+  note?: string;
+}
+
+export interface BoostTrimCandidateDto {
+  exe: string;
+  name: string;
+  memoryMb: number;
+  ticked: boolean;
+}
+
+export interface BoostStatusDto {
+  mode: 'idle' | 'applying' | 'active';
+  startedAt: string | null;
+  trigger: 'manual' | 'auto-game' | null;
+  before: BoostSessionSnapshotDto;
+  after: BoostSessionSnapshotDto | null;
+  current: BoostSessionSnapshotDto;
+  checklist: BoostChecklistItemDto[];
+  settings: BoostSettingsDto;
+  powerPlans: PowerPlanOptionDto[];
+  pendingJournalCount: number;
+  trimCandidates: BoostTrimCandidateDto[];
+}
+
+export interface BoostTelemetryDto {
+  cpuPct: number;
+  ramUsedPct: number;
+  freeGb: number;
+  totalGb: number;
+}
+
+export type BoostApplyResultDto =
+  | { status: 'active'; boost: BoostStatusDto; notes: string[]; errors: string[] }
+  | { status: 'already-active'; message: string }
+  | { status: 'account-mismatch'; message: string }
+  | { status: 'error'; message: string };
+
+export type BoostRestoreResultDto =
+  | {
+      status: 'restored';
+      revertedCount: number;
+      conflictCount: number;
+      failedCount: number;
+      errors: string[];
+      boost: BoostStatusDto;
+    }
+  | { status: 'account-mismatch'; message: string };
+
 export interface BoostDeckApi {
   app: {
     getVersion: () => Promise<AppVersionInfo>;
@@ -226,6 +327,16 @@ export interface BoostDeckApi {
     toggleStartup: (id: string, enabled: boolean) => Promise<ToggleStartupResultDto>;
     listServices: () => Promise<WindowsServiceDto[]>;
     revertEntry: (entryId: string) => Promise<RevertTweakResultDto>;
+  };
+  boost: {
+    getStatus: () => Promise<BoostStatusDto>;
+    getTelemetry: () => Promise<BoostTelemetryDto>;
+    apply: () => Promise<BoostApplyResultDto>;
+    restore: (options?: { force?: boolean }) => Promise<BoostRestoreResultDto>;
+    updateSettings: (
+      patch: Partial<Omit<BoostSettingsDto, 'schemaVersion'>>,
+    ) => Promise<BoostStatusDto>;
+    updateChecklist: (patch: Partial<BoostChecklistPrefsDto>) => Promise<BoostStatusDto>;
   };
   window: {
     minimize: () => Promise<void>;

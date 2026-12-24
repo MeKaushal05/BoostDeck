@@ -1,10 +1,18 @@
-import { app, BrowserWindow, session } from 'electron';
+import { app, BrowserWindow, Notification, session } from 'electron';
 import path from 'node:path';
+import { createRulesStore } from './ops/background/rulesStore';
+import { createAutoBoostWatcher } from './ops/boost/autoBoostWatcher';
+import { createBoostEngine } from './ops/boost/boostEngine';
+import { createSmartSuggestionsWatcher } from './ops/boost/smartSuggestions';
+import { createJournalStore } from './ops/journal';
 import { getDefaultPrivacyGuard } from './ops/privacyGuard';
+import { createSettingsStore } from './ops/settings';
+import { createBoostTray, type BoostTrayController } from './tray';
 import { createMainWindow } from './window';
 import { registerIpcHandlers } from './ipc';
 
 let mainWindow: BrowserWindow | null = null;
+let trayController: BoostTrayController | null = null;
 
 function buildCsp(devUrl: string | undefined): string {
   if (devUrl) {
@@ -124,7 +132,6 @@ async function runGateACapture(outDir: string): Promise<void> {
     }
   }
 
-  // Capture Boost Active (dark + light) and Design System lower section at 1100x720.
   win.setContentSize(1100, 720);
   for (const theme of themes) {
     await navigateHash(`/preview/boost?theme=${theme}&state=active&capture=1`);
@@ -155,14 +162,14 @@ async function runShellCapture(outDir: string): Promise<void> {
   });
   mainWindow = win;
   await loadRenderer(win);
-  await waitFrames(win, 300);
+  await waitFrames(win, 400);
 
   const navigateHash = async (hash: string) => {
     await win.webContents.executeJavaScript(`
       window.location.hash = ${JSON.stringify(hash)};
       document.querySelector('main')?.scrollTo(0, 0);
     `);
-    await waitFrames(win, 220);
+    await waitFrames(win, 260);
   };
 
   const sizes = [
@@ -172,7 +179,6 @@ async function runShellCapture(outDir: string): Promise<void> {
   const themes: Array<'dark' | 'light'> = ['dark', 'light'];
   const routes: Array<[string, string]> = [
     ['boost', '/'],
-    ['boost-active', '/?state=active'],
     ['background', '/background'],
     ['tweaks', '/tweaks'],
     ['library', '/library'],
@@ -183,11 +189,9 @@ async function runShellCapture(outDir: string): Promise<void> {
     win.setContentSize(size.width, size.height);
     for (const theme of themes) {
       for (const [label, route] of routes) {
-        if (label === 'boost-active' && size.label === '960x620') continue;
-        const sep = route.includes('?') ? '&' : '?';
-        await navigateHash(`${route}${sep}theme=${theme}&capture=1`);
-        if (label === 'tweaks' || label === 'background') {
-          await waitFrames(win, 900);
+        await navigateHash(`${route}?theme=${theme}&capture=1`);
+        if (label === 'boost' || label === 'background' || label === 'tweaks') {
+          await waitFrames(win, 1000);
         }
         const fileName = `polish-${label}_${theme}_${size.label}.png`;
         await writeCapturePng(outDir, fileName, (await win.webContents.capturePage()).toPNG());
@@ -206,13 +210,32 @@ if (!singleInstanceLock) {
   app.on('second-instance', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
       mainWindow.focus();
     }
   });
 
+  app.on('before-quit', () => {
+    trayController?.destroy();
+    trayController = null;
+  });
+
   app.whenReady().then(async () => {
     installCspHeaders();
-    registerIpcHandlers(() => mainWindow);
+
+    const journal = createJournalStore();
+    const rulesStore = createRulesStore();
+    const settingsStore = createSettingsStore();
+    const boostEngine = createBoostEngine({
+      journal,
+      rulesStore,
+      settingsStore,
+      onStateChanged: () => {
+        void trayController?.refresh();
+      },
+    });
+
+    registerIpcHandlers(() => mainWindow, { boostEngine, journal, rulesStore });
 
     const captureDir = !app.isPackaged ? process.env.BOOSTDECK_CAPTURE_DIR : undefined;
     if (captureDir) {
@@ -224,6 +247,13 @@ if (!singleInstanceLock) {
       return;
     }
 
+    const showMainWindow = () => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    };
+
     mainWindow = createMainWindow();
     mainWindow.once('ready-to-show', () => {
       mainWindow?.show();
@@ -231,6 +261,44 @@ if (!singleInstanceLock) {
     mainWindow.on('closed', () => {
       mainWindow = null;
     });
+
+    trayController = createBoostTray({
+      engine: boostEngine,
+      onShowWindow: showMainWindow,
+      onQuit: () => {
+        app.quit();
+      },
+    });
+
+    const autoBoost = createAutoBoostWatcher({
+      engine: boostEngine,
+      settingsStore,
+      onEvent: (evt) => {
+        if (Notification.isSupported()) {
+          new Notification({
+            title: evt.type === 'auto-boosted' ? 'Boost started' : 'Settings restored',
+            body:
+              evt.type === 'auto-boosted'
+                ? `Detected ${evt.gameExe}. Boost checklist applied.`
+                : `${evt.gameExe} closed. Previous settings restored.`,
+          }).show();
+        }
+      },
+    });
+    autoBoost.start();
+
+    const suggestions = createSmartSuggestionsWatcher({
+      settingsStore,
+      notify: (suggestion) => {
+        if (Notification.isSupported()) {
+          new Notification({
+            title: suggestion.title,
+            body: suggestion.body,
+          }).show();
+        }
+      },
+    });
+    suggestions.start();
 
     await loadRenderer(mainWindow);
   });

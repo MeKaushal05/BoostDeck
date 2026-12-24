@@ -2,16 +2,19 @@ import { checkAccountContext } from '../accountCheck';
 import type { ExecRunner } from '../exec';
 import { createJournalStore, type JournalEntry, type JournalStore } from '../journal';
 import { gameModeTweak } from './gameMode';
+import { pauseNotificationsTweak } from './notifications';
 import { pointerPrecisionTweak } from './pointerPrecision';
 import type { Tweak, TweakId, TweakMeta } from './types';
 
 export type { Tweak, TweakId, TweakMeta, TweakRisk } from './types';
 export { gameModeTweak } from './gameMode';
+export { pauseNotificationsTweak } from './notifications';
 export { pointerPrecisionTweak } from './pointerPrecision';
 
 const ALL_TWEAKS: readonly Tweak<unknown>[] = [
   gameModeTweak as Tweak<unknown>,
   pointerPrecisionTweak as Tweak<unknown>,
+  pauseNotificationsTweak as Tweak<unknown>,
 ];
 
 export function getTweakById(id: string): Tweak<unknown> | undefined {

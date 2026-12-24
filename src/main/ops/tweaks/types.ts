@@ -1,7 +1,7 @@
 import type { ExecRunner } from '../exec';
 
 export type TweakRisk = 'low' | 'medium' | 'high';
-export type TweakId = 'game-mode' | 'pointer-precision';
+export type TweakId = 'game-mode' | 'pointer-precision' | 'pause-notifications';
 
 export interface TweakMeta {
   id: TweakId;
