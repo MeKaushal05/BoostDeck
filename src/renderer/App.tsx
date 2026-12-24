@@ -17,6 +17,7 @@ import { Button } from './components/Primitives';
 import { DesignSystemPreview } from './previews/DesignSystemPreview';
 import { BoostPreview } from './previews/BoostPreview';
 import { BackgroundPreview } from './previews/BackgroundPreview';
+import { BackgroundPage } from './pages/BackgroundPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TweaksPage } from './pages/TweaksPage';
@@ -209,7 +210,10 @@ function AppShell() {
             path="/preview/boost"
             element={<BoostPreview key={boostState} initialState={boostState} />}
           />
-          <Route path="/background" element={<BackgroundPreview />} />
+          <Route
+            path="/background"
+            element={<BackgroundPage onJournalChanged={loadPendingJournal} />}
+          />
           <Route path="/preview/background" element={<BackgroundPreview />} />
 
           <Route

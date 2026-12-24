@@ -3,8 +3,8 @@ import path from 'node:path';
 
 /**
  * Byte-for-byte constant PowerShell scripts permitted through `exec.ts`.
- * Callers never supply arbitrary script text; variable values (such as a
- * sanitized restore point description) travel strictly via environment variables.
+ * Callers never supply arbitrary script text; variable values travel strictly
+ * via allowlisted environment variables.
  */
 export const INTERNAL_POWERSHELL_SCRIPTS = {
   checkElevation:
@@ -50,6 +50,136 @@ export const INTERNAL_POWERSHELL_SCRIPTS = {
     'Checkpoint-Computer -Description $desc -RestorePointType "MODIFY_SETTINGS"',
     'Write-Output "RESTORE_POINT_OK"',
   ].join('\n'),
+  listStartupItems: [
+    '$ErrorActionPreference = "SilentlyContinue"',
+    'function Get-ApprovedHex($hivePath, $name) {',
+    '  if (-not (Test-Path $hivePath)) { return $null }',
+    '  $item = Get-ItemProperty -Path $hivePath -Name $name -ErrorAction SilentlyContinue',
+    '  if ($null -eq $item) { return $null }',
+    '  $bytes = $item.$name',
+    '  if ($bytes -is [byte[]]) { return ([System.BitConverter]::ToString($bytes) -replace "-", "").ToLower() }',
+    '  return $null',
+    '}',
+    '$results = New-Object System.Collections.Generic.List[object]',
+    '$runDefs = @(',
+    '  @{ Hive="HKCU"; Sub="Software\\Microsoft\\Windows\\CurrentVersion\\Run"; AppSub="Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run"; Label="HKCU Run" },',
+    '  @{ Hive="HKCU"; Sub="Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce"; AppSub="Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run"; Label="HKCU RunOnce" },',
+    '  @{ Hive="HKLM"; Sub="Software\\Microsoft\\Windows\\CurrentVersion\\Run"; AppSub="Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run"; Label="HKLM Run" },',
+    '  @{ Hive="HKLM"; Sub="Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce"; AppSub="Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run"; Label="HKLM RunOnce" },',
+    '  @{ Hive="HKLM"; Sub="Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run"; AppSub="Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run32"; Label="HKLM Run (32-bit)" }',
+    ')',
+    'foreach ($def in $runDefs) {',
+    '  $psPath = "$($def.Hive):\\$($def.Sub)"',
+    '  $appPsPath = "$($def.Hive):\\$($def.AppSub)"',
+    '  if (Test-Path $psPath) {',
+    '    $props = Get-ItemProperty -Path $psPath',
+    '    foreach ($prop in $props.PSObject.Properties) {',
+    '      if ($prop.Name -like "PS*") { continue }',
+    '      $cmd = [string]$prop.Value',
+    '      $hex = Get-ApprovedHex $appPsPath $prop.Name',
+    '      $enabled = $true',
+    '      if ($hex -and $hex.Length -ge 2) { $b0 = [Convert]::ToByte($hex.Substring(0,2), 16); $enabled = (($b0 -band 1) -eq 0) }',
+    '      $results.Add([PSCustomObject]@{ kind="registry"; hive=$def.Hive; subKey=$def.Sub; approvedSubKey=$def.AppSub; valueName=$prop.Name; name=$prop.Name; command=$cmd; source=$def.Label; enabled=$enabled; approvedHex=$hex })',
+    '    }',
+    '  }',
+    '}',
+    '$folderDefs = @(',
+    '  @{ Hive="HKCU"; Dir=[Environment]::GetFolderPath("Startup"); AppSub="Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder"; Label="User Startup Folder" },',
+    '  @{ Hive="HKLM"; Dir=[Environment]::GetFolderPath("CommonStartup"); AppSub="Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder"; Label="All Users Startup Folder" }',
+    ')',
+    'foreach ($fdef in $folderDefs) {',
+    '  if ($fdef.Dir -and (Test-Path $fdef.Dir)) {',
+    '    $appPsPath = "$($fdef.Hive):\\$($fdef.AppSub)"',
+    '    Get-ChildItem -Path $fdef.Dir -File | Where-Object { $_.Name -ne "desktop.ini" } | ForEach-Object {',
+    '      $hex = Get-ApprovedHex $appPsPath $_.Name',
+    '      $enabled = $true',
+    '      if ($hex -and $hex.Length -ge 2) { $b0 = [Convert]::ToByte($hex.Substring(0,2), 16); $enabled = (($b0 -band 1) -eq 0) }',
+    '      $results.Add([PSCustomObject]@{ kind="folder"; hive=$fdef.Hive; subKey=$fdef.Dir; approvedSubKey=$fdef.AppSub; valueName=$_.Name; name=[IO.Path]::GetFileNameWithoutExtension($_.Name); command=$_.FullName; source=$fdef.Label; enabled=$enabled; approvedHex=$hex })',
+    '    }',
+    '  }',
+    '}',
+    'Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskPath -notlike "\\Microsoft\\Windows\\*" -and ($_.Triggers | Where-Object { $_.CimClass.CimClassName -eq "MSFT_TaskLogonTrigger" }) } | ForEach-Object {',
+    '  $enabled = ([string]$_.State -ne "Disabled")',
+    '  $actionText = if ($_.Actions -and $_.Actions.Count -gt 0) { [string]$_.Actions[0].Execute } else { "" }',
+    '  $results.Add([PSCustomObject]@{ kind="task"; hive="TASK"; subKey=$_.TaskPath; approvedSubKey=""; valueName=$_.TaskName; name=$_.TaskName; publisher=[string]$_.Author; command=$actionText; source="Logon Task"; enabled=$enabled; approvedHex=$null })',
+    '}',
+    '@($results) | ConvertTo-Json -Compress -Depth 4',
+  ].join('\n'),
+  setScheduledTaskEnabled: [
+    '$ErrorActionPreference = "Stop"',
+    '$taskPath = $env:BOOSTDECK_TASK_PATH',
+    '$taskName = $env:BOOSTDECK_TASK_NAME',
+    '$enable = ($env:BOOSTDECK_TASK_ENABLED -eq "1")',
+    'if ([string]::IsNullOrWhiteSpace($taskName) -or [string]::IsNullOrWhiteSpace($taskPath)) { throw "Task path and name are required." }',
+    'if ($enable) { Enable-ScheduledTask -TaskPath $taskPath -TaskName $taskName | Out-Null } else { Disable-ScheduledTask -TaskPath $taskPath -TaskName $taskName | Out-Null }',
+    'Write-Output "TASK_OK"',
+  ].join('\n'),
+  listWindowsServices: [
+    '$ErrorActionPreference = "SilentlyContinue"',
+    '@(Get-CimInstance Win32_Service | Sort-Object DisplayName | Select-Object Name, DisplayName, State, StartMode, Description) | ConvertTo-Json -Compress -Depth 3',
+  ].join('\n'),
+  listProcessMeta: [
+    '$ErrorActionPreference = "SilentlyContinue"',
+    '@(Get-Process | ForEach-Object {',
+    '  $prio = $null',
+    '  try { $prio = [string]$_.PriorityClass } catch {}',
+    '  $hasWin = $false',
+    '  try { $hasWin = ($_.MainWindowHandle -ne [IntPtr]::Zero) } catch {}',
+    '  [PSCustomObject]@{ pid=$_.Id; priorityClass=$prio; hasWindow=$hasWin }',
+    '}) | ConvertTo-Json -Compress -Depth 3',
+  ].join('\n'),
+  setProcessPriority: [
+    '$ErrorActionPreference = "Stop"',
+    '$targetPid = [int]$env:BOOSTDECK_TARGET_PID',
+    '$targetClass = $env:BOOSTDECK_PRIORITY_CLASS',
+    'if ($targetClass -notin @("BelowNormal", "Normal")) { throw "Unsupported priority class." }',
+    '$proc = Get-Process -Id $targetPid',
+    '$prev = [string]$proc.PriorityClass',
+    '$proc.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::$targetClass',
+    '[PSCustomObject]@{ ok=$true; pid=$targetPid; previous=$prev; applied=$targetClass } | ConvertTo-Json -Compress',
+  ].join('\n'),
+  closeProcessGraceful: [
+    '$ErrorActionPreference = "Stop"',
+    '$targetPid = [int]$env:BOOSTDECK_TARGET_PID',
+    '$waitMs = [int]$env:BOOSTDECK_WAIT_MS',
+    'if ($waitMs -lt 200 -or $waitMs -gt 10000) { $waitMs = 2500 }',
+    '$proc = Get-Process -Id $targetPid -ErrorAction Stop',
+    '$exePath = $null; try { $exePath = [string]$proc.Path } catch {}',
+    '$prevPrio = $null; try { $prevPrio = [string]$proc.PriorityClass } catch {}',
+    '$sent = $false; try { $sent = [bool]$proc.CloseMainWindow() } catch {}',
+    '$exited = $false',
+    'if ($sent) { $exited = [bool]$proc.WaitForExit($waitMs) }',
+    '[PSCustomObject]@{ exited=$exited; hadWindow=$sent; previousPriority=$prevPrio; executablePath=$exePath } | ConvertTo-Json -Compress',
+  ].join('\n'),
+  forceCloseProcess: [
+    '$ErrorActionPreference = "Stop"',
+    '$targetPid = [int]$env:BOOSTDECK_TARGET_PID',
+    '$proc = Get-Process -Id $targetPid -ErrorAction Stop',
+    '$exePath = $null; try { $exePath = [string]$proc.Path } catch {}',
+    '$prevPrio = $null; try { $prevPrio = [string]$proc.PriorityClass } catch {}',
+    'Stop-Process -Id $targetPid -Force -ErrorAction Stop',
+    '[PSCustomObject]@{ exited=$true; previousPriority=$prevPrio; executablePath=$exePath } | ConvertTo-Json -Compress',
+  ].join('\n'),
+  relaunchApp: [
+    '$ErrorActionPreference = "Stop"',
+    '$exe = $env:BOOSTDECK_RELAUNCH_EXE',
+    'if ([string]::IsNullOrWhiteSpace($exe) -or -not $exe.ToLower().EndsWith(".exe")) { throw "Invalid executable path." }',
+    'if (-not [IO.File]::Exists($exe)) { throw "Executable no longer exists." }',
+    '$dir = Split-Path -Parent $exe',
+    'Start-Process -FilePath $exe -WorkingDirectory $dir | Out-Null',
+    'Write-Output "RELAUNCH_OK"',
+  ].join('\n'),
+  trimProcessWorkingSet: [
+    '$ErrorActionPreference = "Stop"',
+    '$targetPid = [int]$env:BOOSTDECK_TARGET_PID',
+    'Add-Type -Namespace BoostDeck -Name MemNative -MemberDefinition @"\n[System.Runtime.InteropServices.DllImport("psapi.dll", SetLastError = true)]\npublic static extern bool EmptyWorkingSet(System.IntPtr hProcess);\n"@',
+    '$proc = Get-Process -Id $targetPid -ErrorAction Stop',
+    '$before = [long]$proc.WorkingSet64',
+    '$ok = [BoostDeck.MemNative]::EmptyWorkingSet($proc.Handle)',
+    '$proc.Refresh()',
+    '$after = [long]$proc.WorkingSet64',
+    '[PSCustomObject]@{ ok=[bool]$ok; pid=$targetPid; beforeBytes=$before; afterBytes=$after } | ConvertTo-Json -Compress',
+  ].join('\n'),
 } as const;
 
 export type InternalPowerShellScriptKey = keyof typeof INTERNAL_POWERSHELL_SCRIPTS;
@@ -57,7 +187,16 @@ export type InternalPowerShellScriptKey = keyof typeof INTERNAL_POWERSHELL_SCRIP
 const ALLOWED_EXES = new Set(['reg.exe', 'powercfg.exe', 'net.exe', 'powershell.exe']);
 const ALLOWED_PS_SCRIPTS = new Set<string>(Object.values(INTERNAL_POWERSHELL_SCRIPTS));
 const SHELL_META_RE = /[;&|><`$\n\r\0]/;
-const ALLOWED_ENV_KEYS = new Set(['BOOSTDECK_RP_DESC']);
+const ALLOWED_ENV_KEYS = new Set([
+  'BOOSTDECK_RP_DESC',
+  'BOOSTDECK_TASK_PATH',
+  'BOOSTDECK_TASK_NAME',
+  'BOOSTDECK_TASK_ENABLED',
+  'BOOSTDECK_TARGET_PID',
+  'BOOSTDECK_PRIORITY_CLASS',
+  'BOOSTDECK_WAIT_MS',
+  'BOOSTDECK_RELAUNCH_EXE',
+]);
 
 export class ExecSecurityError extends Error {
   readonly command: string;

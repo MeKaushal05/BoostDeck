@@ -156,7 +156,7 @@ export function LockBadge({ reason }: { reason: string }) {
   return (
     <span
       title={`Locked: ${reason}`}
-      className="inline-flex items-center gap-1.5 text-[12px] whitespace-nowrap text-[var(--muted)]"
+      className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-[12px] whitespace-nowrap text-[var(--muted)]"
     >
       <Lock size={13} strokeWidth={1.5} className="shrink-0 text-[var(--muted)]" />
       <span className="truncate">{reason}</span>

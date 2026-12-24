@@ -186,8 +186,8 @@ async function runShellCapture(outDir: string): Promise<void> {
         if (label === 'boost-active' && size.label === '960x620') continue;
         const sep = route.includes('?') ? '&' : '?';
         await navigateHash(`${route}${sep}theme=${theme}&capture=1`);
-        if (label === 'tweaks') {
-          await waitFrames(win, 700);
+        if (label === 'tweaks' || label === 'background') {
+          await waitFrames(win, 900);
         }
         const fileName = `polish-${label}_${theme}_${size.label}.png`;
         await writeCapturePng(outDir, fileName, (await win.webContents.capturePage()).toPNG());

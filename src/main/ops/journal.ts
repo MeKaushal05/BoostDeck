@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 
-export type JournalEntryKind = 'registry' | 'power' | 'tweak';
+export type JournalEntryKind =
+  'registry' | 'power' | 'tweak' | 'startup' | 'task' | 'priority' | 'closed-app';
 export type JournalEntryStatus = 'pending' | 'reverted' | 'failed';
 
 export interface JournalEntry<TPrevious = unknown, TApplied = unknown> {
@@ -43,12 +44,23 @@ export interface JournalStore {
   ): Promise<{ reverted: string[]; failed: Array<{ id: string; error: string }> }>;
 }
 
+const VALID_ENTRY_KINDS = new Set<string>([
+  'registry',
+  'power',
+  'tweak',
+  'startup',
+  'task',
+  'priority',
+  'closed-app',
+]);
+
 function isValidEntry(value: unknown): value is JournalEntry {
   if (!value || typeof value !== 'object') return false;
   const e = value as Record<string, unknown>;
   return (
     typeof e.id === 'string' &&
-    (e.kind === 'registry' || e.kind === 'power' || e.kind === 'tweak') &&
+    typeof e.kind === 'string' &&
+    VALID_ENTRY_KINDS.has(e.kind) &&
     typeof e.subjectId === 'string' &&
     typeof e.label === 'string' &&
     typeof e.timestamp === 'string' &&

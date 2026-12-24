@@ -1,0 +1,134 @@
+import { checkAccountContext } from './accountCheck';
+import { revertBackgroundJournalEntry } from './background/rulesEngine';
+import { revertStartupEntry } from './background/startup';
+import type { ExecRunner } from './exec';
+import { createJournalStore, type JournalStore } from './journal';
+import { setActivePowerPlan } from './power';
+import type { PrivacyGuard } from './privacyGuard';
+import {
+  revertJournalEntry as revertTweakEntry,
+  type RevertAllResponse,
+  type RevertTweakResponse,
+} from './tweaks';
+
+export interface PowerJournalPrevious {
+  guid: string;
+  name: string;
+}
+
+export async function revertAnyJournalEntry(
+  entryId: string,
+  options: {
+    journal?: JournalStore;
+    exec?: ExecRunner;
+    guard?: PrivacyGuard;
+    force?: boolean;
+    skipAccountCheck?: boolean;
+  } = {},
+): Promise<RevertTweakResponse> {
+  const journal = options.journal ?? createJournalStore();
+  const snapshot = await journal.load();
+  const entry = snapshot.entries.find((e) => e.id === entryId);
+  if (!entry || entry.status === 'reverted') {
+    return {
+      status: 'already-reverted',
+      entryId,
+      message: 'This change has already been reverted.',
+    };
+  }
+
+  if (entry.kind === 'tweak') {
+    return revertTweakEntry(entryId, {
+      journal,
+      exec: options.exec,
+      force: options.force,
+      skipAccountCheck: options.skipAccountCheck,
+    });
+  }
+
+  if (!options.skipAccountCheck && entry.kind === 'startup') {
+    const account = await checkAccountContext(options.exec);
+    if (account.mismatch) {
+      return {
+        status: 'account-mismatch',
+        message: account.reason ?? 'Account mismatch detected.',
+      };
+    }
+  }
+
+  try {
+    let note: string | undefined;
+    if (entry.kind === 'startup' || entry.kind === 'task') {
+      await revertStartupEntry(entry, options.exec);
+      note = `Restored ${entry.label}.`;
+    } else if (entry.kind === 'priority' || entry.kind === 'closed-app') {
+      const outcome = await revertBackgroundJournalEntry(entry, {
+        exec: options.exec,
+        guard: options.guard,
+      });
+      note = outcome.note;
+    } else if (entry.kind === 'power') {
+      const prev = entry.previous as PowerJournalPrevious;
+      if (prev?.guid) {
+        await setActivePowerPlan(prev.guid, options.exec);
+        note = `Restored power plan (${prev.name}).`;
+      }
+    } else {
+      return { status: 'error', message: `Unsupported journal entry kind: ${entry.kind}` };
+    }
+
+    await journal.markReverted(entry.id);
+    return { status: 'reverted', entryId: entry.id, liveApplied: true, note };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await journal.markFailed(entry.id, message);
+    return { status: 'error', message };
+  }
+}
+
+export async function revertAllAnyPending(
+  options: {
+    journal?: JournalStore;
+    exec?: ExecRunner;
+    guard?: PrivacyGuard;
+    force?: boolean;
+    skipAccountCheck?: boolean;
+  } = {},
+): Promise<RevertAllResponse> {
+  if (!options.skipAccountCheck) {
+    const account = await checkAccountContext(options.exec);
+    if (account.mismatch) {
+      return {
+        reverted: [],
+        conflicts: [],
+        failed: [],
+        accountMismatch: account.reason ?? 'Account mismatch detected.',
+      };
+    }
+  }
+
+  const journal = options.journal ?? createJournalStore();
+  const pending = [...(await journal.listPending())].reverse();
+  const reverted: string[] = [];
+  const conflicts: Array<Extract<RevertTweakResponse, { status: 'conflict' }>> = [];
+  const failed: Array<{ id: string; error: string }> = [];
+
+  for (const entry of pending) {
+    const res = await revertAnyJournalEntry(entry.id, {
+      journal,
+      exec: options.exec,
+      guard: options.guard,
+      force: options.force,
+      skipAccountCheck: true,
+    });
+    if (res.status === 'reverted' || res.status === 'already-reverted') {
+      reverted.push(entry.id);
+    } else if (res.status === 'conflict') {
+      conflicts.push(res);
+    } else {
+      failed.push({ id: entry.id, error: res.message });
+    }
+  }
+
+  return { reverted, conflicts, failed };
+}

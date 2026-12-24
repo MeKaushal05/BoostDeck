@@ -1,0 +1,468 @@
+{
+  "apps": {
+    "steam.exe": {
+      "name": "Steam",
+      "publisher": "Valve",
+      "category": "Launcher",
+      "description": "PC game store, launcher, and friend overlay host"
+    },
+    "steamwebhelper.exe": {
+      "name": "Steam Web Helper",
+      "publisher": "Valve",
+      "category": "Launcher",
+      "description": "Browser engine used by Steam store, library, and chat views"
+    },
+    "epicgameslauncher.exe": {
+      "name": "Epic Games Launcher",
+      "publisher": "Epic Games",
+      "category": "Launcher",
+      "description": "Game launcher and updater for Epic Games Store titles"
+    },
+    "epicwebhelper.exe": {
+      "name": "Epic Web Helper",
+      "publisher": "Epic Games",
+      "category": "Launcher",
+      "description": "Embedded web view helper for Epic Games Launcher"
+    },
+    "battle.net.exe": {
+      "name": "Battle.net",
+      "publisher": "Blizzard Entertainment",
+      "category": "Launcher",
+      "description": "Game launcher, chat, and update client"
+    },
+    "upc.exe": {
+      "name": "Ubisoft Connect",
+      "publisher": "Ubisoft",
+      "category": "Launcher",
+      "description": "Game launcher and overlay client for Ubisoft titles"
+    },
+    "eadesktop.exe": {
+      "name": "EA App",
+      "publisher": "Electronic Arts",
+      "category": "Launcher",
+      "description": "Game launcher and background download service for EA titles"
+    },
+    "eabackgroundservice.exe": {
+      "name": "EA Background Service",
+      "publisher": "Electronic Arts",
+      "category": "Updater",
+      "description": "Keeps EA App games updated in the background"
+    },
+    "galaxyclient.exe": {
+      "name": "GOG Galaxy",
+      "publisher": "GOG",
+      "category": "Launcher",
+      "description": "Game launcher and cloud save sync client"
+    },
+    "riotclientservices.exe": {
+      "name": "Riot Client",
+      "publisher": "Riot Games",
+      "category": "Launcher",
+      "description": "Launcher and patcher for Riot Games titles"
+    },
+    "xboxpcapp.exe": {
+      "name": "Xbox App",
+      "publisher": "Microsoft",
+      "category": "Launcher",
+      "description": "PC Game Pass and Microsoft Store game launcher"
+    },
+    "gamingservices.exe": {
+      "name": "Gaming Services",
+      "publisher": "Microsoft",
+      "category": "System",
+      "description": "Windows service that installs and launches Xbox app games"
+    },
+    "robloxplayerbeta.exe": {
+      "name": "Roblox",
+      "publisher": "Roblox Corporation",
+      "category": "Game",
+      "description": "Roblox game client"
+    },
+    "discord.exe": {
+      "name": "Discord",
+      "publisher": "Discord Inc.",
+      "category": "Chat",
+      "description": "Voice, text chat, and optional in-game overlay"
+    },
+    "discordcanary.exe": {
+      "name": "Discord Canary",
+      "publisher": "Discord Inc.",
+      "category": "Chat",
+      "description": "Preview build of Discord voice and chat client"
+    },
+    "slack.exe": {
+      "name": "Slack",
+      "publisher": "Salesforce",
+      "category": "Chat",
+      "description": "Team messaging desktop client"
+    },
+    "telegram.exe": {
+      "name": "Telegram",
+      "publisher": "Telegram",
+      "category": "Chat",
+      "description": "Messaging desktop app"
+    },
+    "teams.exe": {
+      "name": "Microsoft Teams",
+      "publisher": "Microsoft",
+      "category": "Chat",
+      "description": "Video calls and team messaging client"
+    },
+    "ms-teams.exe": {
+      "name": "Microsoft Teams",
+      "publisher": "Microsoft",
+      "category": "Chat",
+      "description": "Video calls and team messaging client"
+    },
+    "whatsapp.exe": {
+      "name": "WhatsApp",
+      "publisher": "Meta",
+      "category": "Chat",
+      "description": "Desktop messaging app"
+    },
+    "chrome.exe": {
+      "name": "Google Chrome",
+      "publisher": "Google",
+      "category": "Browser",
+      "description": "Web browser; open tabs stay active in background memory"
+    },
+    "msedge.exe": {
+      "name": "Microsoft Edge",
+      "publisher": "Microsoft",
+      "category": "Browser",
+      "description": "Web browser and WebView host"
+    },
+    "msedgewebview2.exe": {
+      "name": "Edge WebView2",
+      "publisher": "Microsoft",
+      "category": "System",
+      "description": "Shared browser runtime used by Windows and desktop apps"
+    },
+    "firefox.exe": {
+      "name": "Mozilla Firefox",
+      "publisher": "Mozilla",
+      "category": "Browser",
+      "description": "Web browser process"
+    },
+    "brave.exe": {
+      "name": "Brave Browser",
+      "publisher": "Brave Software",
+      "category": "Browser",
+      "description": "Web browser process"
+    },
+    "opera.exe": {
+      "name": "Opera",
+      "publisher": "Opera Software",
+      "category": "Browser",
+      "description": "Web browser process"
+    },
+    "vivaldi.exe": {
+      "name": "Vivaldi",
+      "publisher": "Vivaldi Technologies",
+      "category": "Browser",
+      "description": "Web browser process"
+    },
+    "onedrive.exe": {
+      "name": "OneDrive",
+      "publisher": "Microsoft",
+      "category": "Cloud sync",
+      "description": "Cloud file sync client (BoostDeck never touches synced files)"
+    },
+    "dropbox.exe": {
+      "name": "Dropbox",
+      "publisher": "Dropbox",
+      "category": "Cloud sync",
+      "description": "Cloud file sync client"
+    },
+    "googledrivefs.exe": {
+      "name": "Google Drive",
+      "publisher": "Google",
+      "category": "Cloud sync",
+      "description": "Cloud file sync client"
+    },
+    "nvidia overlay.exe": {
+      "name": "NVIDIA Overlay",
+      "publisher": "NVIDIA",
+      "category": "Overlay",
+      "description": "In-game capture, performance overlay, and instant replay"
+    },
+    "nvsphelper64.exe": {
+      "name": "NVIDIA Capture Helper",
+      "publisher": "NVIDIA",
+      "category": "Overlay",
+      "description": "Supports NVIDIA overlay and screen capture"
+    },
+    "gamebar.exe": {
+      "name": "Xbox Game Bar",
+      "publisher": "Microsoft",
+      "category": "Overlay",
+      "description": "Built-in Windows gaming overlay and capture bar"
+    },
+    "overwolf.exe": {
+      "name": "Overwolf",
+      "publisher": "Overwolf",
+      "category": "Overlay",
+      "description": "Third-party in-game overlay and addon platform"
+    },
+    "obs64.exe": {
+      "name": "OBS Studio",
+      "publisher": "OBS Project",
+      "category": "Overlay",
+      "description": "Video recording and streaming software"
+    },
+    "spotify.exe": {
+      "name": "Spotify",
+      "publisher": "Spotify",
+      "category": "Other",
+      "description": "Music streaming desktop app"
+    },
+    "adobeupdateservice.exe": {
+      "name": "Adobe Update Service",
+      "publisher": "Adobe",
+      "category": "Updater",
+      "description": "Checks for Adobe app updates in the background"
+    },
+    "googleupdate.exe": {
+      "name": "Google Updater",
+      "publisher": "Google",
+      "category": "Updater",
+      "description": "Checks for Google software updates"
+    },
+    "microsoftedgeupdate.exe": {
+      "name": "Microsoft Edge Update",
+      "publisher": "Microsoft",
+      "category": "Updater",
+      "description": "Keeps Edge and WebView2 up to date"
+    },
+    "onedrivesetup.exe": {
+      "name": "OneDrive Setup",
+      "publisher": "Microsoft",
+      "category": "Updater",
+      "description": "Updates OneDrive client components"
+    },
+    "notepad.exe": {
+      "name": "Notepad",
+      "publisher": "Microsoft",
+      "category": "Other",
+      "description": "Plain text editor"
+    },
+    "code.exe": {
+      "name": "Visual Studio Code",
+      "publisher": "Microsoft",
+      "category": "Other",
+      "description": "Source code editor"
+    },
+    "msmpeng.exe": {
+      "name": "Microsoft Defender Antivirus",
+      "publisher": "Microsoft",
+      "category": "System",
+      "description": "Core real-time antivirus protection service"
+    },
+    "securityhealthservice.exe": {
+      "name": "Windows Security Service",
+      "publisher": "Microsoft",
+      "category": "System",
+      "description": "Monitors Windows Defender and firewall health"
+    },
+    "securityhealthsystray.exe": {
+      "name": "Windows Security Icon",
+      "publisher": "Microsoft",
+      "category": "System",
+      "description": "System tray status icon for Windows Security"
+    },
+    "audiodg.exe": {
+      "name": "Windows Audio Device Graph",
+      "publisher": "Microsoft",
+      "category": "System",
+      "description": "Processes sound output, effects, and spatial audio"
+    },
+    "dwm.exe": {
+      "name": "Desktop Window Manager",
+      "publisher": "Microsoft",
+      "category": "System",
+      "description": "Composites the Windows desktop and app windows"
+    },
+    "explorer.exe": {
+      "name": "Windows Explorer",
+      "publisher": "Microsoft",
+      "category": "System",
+      "description": "Desktop shell, taskbar, Start menu, and file windows"
+    },
+    "svchost.exe": {
+      "name": "Service Host",
+      "publisher": "Microsoft",
+      "category": "System",
+      "description": "Hosts core Windows background services"
+    },
+    "vgc.exe": {
+      "name": "Riot Vanguard",
+      "publisher": "Riot Games",
+      "category": "System",
+      "description": "Anti-cheat service required by Riot Games titles"
+    },
+    "vgtray.exe": {
+      "name": "Riot Vanguard Tray",
+      "publisher": "Riot Games",
+      "category": "System",
+      "description": "Status tray helper for Riot Vanguard anti-cheat"
+    },
+    "easyanticheat_eos.exe": {
+      "name": "Easy Anti-Cheat",
+      "publisher": "Epic Games",
+      "category": "System",
+      "description": "Anti-cheat protection required by multiplayer games"
+    },
+    "easyanticheat.exe": {
+      "name": "Easy Anti-Cheat",
+      "publisher": "Epic Games",
+      "category": "System",
+      "description": "Anti-cheat protection required by multiplayer games"
+    },
+    "beservice.exe": {
+      "name": "BattlEye Service",
+      "publisher": "BattlEye",
+      "category": "System",
+      "description": "Anti-cheat protection required by multiplayer games"
+    },
+    "nvdisplay.container.exe": {
+      "name": "NVIDIA Display Container",
+      "publisher": "NVIDIA",
+      "category": "System",
+      "description": "Core NVIDIA display driver host process"
+    },
+    "nvcontainer.exe": {
+      "name": "NVIDIA Container",
+      "publisher": "NVIDIA",
+      "category": "System",
+      "description": "Hosts NVIDIA driver helper modules"
+    },
+    "rtkauduservice64.exe": {
+      "name": "Realtek Audio Service",
+      "publisher": "Realtek",
+      "category": "System",
+      "description": "Audio driver companion service"
+    },
+    "amdrsserv.exe": {
+      "name": "AMD Radeon Settings Host",
+      "publisher": "AMD",
+      "category": "System",
+      "description": "AMD graphics driver companion service"
+    },
+    "cs2.exe": {
+      "name": "Counter-Strike 2",
+      "publisher": "Valve",
+      "category": "Game",
+      "description": "Active game executable"
+    },
+    "valorant-win64-shipping.exe": {
+      "name": "VALORANT",
+      "publisher": "Riot Games",
+      "category": "Game",
+      "description": "Active game executable"
+    },
+    "fortniteclient-win64-shipping.exe": {
+      "name": "Fortnite",
+      "publisher": "Epic Games",
+      "category": "Game",
+      "description": "Active game executable"
+    },
+    "r5apex.exe": {
+      "name": "Apex Legends",
+      "publisher": "Electronic Arts",
+      "category": "Game",
+      "description": "Active game executable"
+    },
+    "gta5.exe": {
+      "name": "Grand Theft Auto V",
+      "publisher": "Rockstar Games",
+      "category": "Game",
+      "description": "Active game executable"
+    },
+    "cyberpunk2077.exe": {
+      "name": "Cyberpunk 2077",
+      "publisher": "CD PROJEKT RED",
+      "category": "Game",
+      "description": "Active game executable"
+    },
+    "eldenring.exe": {
+      "name": "ELDEN RING",
+      "publisher": "FromSoftware",
+      "category": "Game",
+      "description": "Active game executable"
+    },
+    "minecraft.windows.exe": {
+      "name": "Minecraft",
+      "publisher": "Mojang",
+      "category": "Game",
+      "description": "Active game executable"
+    },
+    "javaw.exe": {
+      "name": "Java Runtime",
+      "publisher": "Oracle / OpenJDK",
+      "category": "Other",
+      "description": "Runs Java apps and Minecraft Java Edition"
+    },
+    "helldivers2.exe": {
+      "name": "HELLDIVERS 2",
+      "publisher": "Arrowhead",
+      "category": "Game",
+      "description": "Active game executable"
+    },
+    "rocketleague.exe": {
+      "name": "Rocket League",
+      "publisher": "Psyonix",
+      "category": "Game",
+      "description": "Active game executable"
+    },
+    "overwatch.exe": {
+      "name": "Overwatch 2",
+      "publisher": "Blizzard Entertainment",
+      "category": "Game",
+      "description": "Active game executable"
+    },
+    "dota2.exe": {
+      "name": "Dota 2",
+      "publisher": "Valve",
+      "category": "Game",
+      "description": "Active game executable"
+    },
+    "league of legends.exe": {
+      "name": "League of Legends",
+      "publisher": "Riot Games",
+      "category": "Game",
+      "description": "Active game executable"
+    },
+    "starfield.exe": {
+      "name": "Starfield",
+      "publisher": "Bethesda",
+      "category": "Game",
+      "description": "Active game executable"
+    }
+  },
+  "services": {
+    "WinDefend": "Protects Windows against malware in real time.",
+    "mpssvc": "Filters inbound and outbound network traffic using Windows Firewall.",
+    "wuauserv": "Downloads and installs Windows updates.",
+    "BITS": "Transfers background downloads for Windows Update and apps.",
+    "Audiosrv": "Manages audio devices and sound playback.",
+    "AudioEndpointBuilder": "Detects and manages speakers, headsets, and microphones.",
+    "Dhcp": "Assigns IP addresses and network settings automatically.",
+    "Dnscache": "Caches DNS lookups to speed up connections.",
+    "WlanSvc": "Connects and manages Wi-Fi adapters.",
+    "EventLog": "Records system and application diagnostic events.",
+    "RpcSs": "Coordinates inter-process communication across Windows.",
+    "PlugPlay": "Detects hardware changes and attaches drivers.",
+    "Power": "Applies power plan and sleep policies.",
+    "SysMain": "Preloads frequently used apps into standby RAM to speed launches.",
+    "Spooler": "Queues print jobs for local and network printers.",
+    "WSearch": "Indexes file names and metadata for Windows Search.",
+    "DiagTrack": "Collects Windows diagnostic and telemetry events.",
+    "XblAuthManager": "Handles sign-in for Xbox Live and Game Pass titles.",
+    "GamingServices": "Installs and runs Xbox app and Microsoft Store games.",
+    "BFE": "Base Filtering Engine used by firewall and VPN drivers.",
+    "CryptSvc": "Verifies digital signatures and certificates.",
+    "LanmanWorkstation": "Connects to SMB file shares on local networks.",
+    "NVDisplay.ContainerLocalSystem": "Hosts the NVIDIA display driver interface.",
+    "vgc": "Riot Vanguard anti-cheat service."
+  }
+}

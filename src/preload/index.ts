@@ -16,6 +16,20 @@ const api: BoostDeckApi = {
     listPending: () => ipcRenderer.invoke(IPC_CHANNELS.JOURNAL_LIST_PENDING),
     revertAll: (options) => ipcRenderer.invoke(IPC_CHANNELS.JOURNAL_REVERT_ALL, options),
   },
+  background: {
+    listProcesses: () => ipcRenderer.invoke(IPC_CHANNELS.BG_LIST_PROCESSES),
+    getRules: () => ipcRenderer.invoke(IPC_CHANNELS.BG_GET_RULES),
+    setRule: (exe, rule, displayName) =>
+      ipcRenderer.invoke(IPC_CHANNELS.BG_SET_RULE, exe, rule, displayName),
+    setBulkRule: (exes, rule) => ipcRenderer.invoke(IPC_CHANNELS.BG_SET_BULK_RULE, exes, rule),
+    setForceClose: (exe, forceClose) =>
+      ipcRenderer.invoke(IPC_CHANNELS.BG_SET_FORCE_CLOSE, exe, forceClose),
+    previewRules: () => ipcRenderer.invoke(IPC_CHANNELS.BG_PREVIEW_RULES),
+    listStartup: () => ipcRenderer.invoke(IPC_CHANNELS.BG_LIST_STARTUP),
+    toggleStartup: (id, enabled) => ipcRenderer.invoke(IPC_CHANNELS.BG_TOGGLE_STARTUP, id, enabled),
+    listServices: () => ipcRenderer.invoke(IPC_CHANNELS.BG_LIST_SERVICES),
+    revertEntry: (entryId) => ipcRenderer.invoke(IPC_CHANNELS.BG_REVERT_ENTRY, entryId),
+  },
   window: {
     minimize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_MINIMIZE),
     toggleMaximize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_TOGGLE_MAXIMIZE),
