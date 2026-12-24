@@ -517,8 +517,8 @@ export function DiagnosePage() {
                 <div>
                   <h3 className="text-[14px] font-medium text-[var(--text)]">Flush DNS cache</h3>
                   <p className="mt-0.5 text-[12px] text-[var(--muted)]">
-                    Runs <code className="font-mono-num">ipconfig.exe /flushdns</code>. Windows
-                    rebuilds DNS entries automatically.
+                    Runs <code className="font-mono-num">ipconfig.exe /flushdns</code> (requires
+                    Administrator on Windows 11). Windows rebuilds DNS entries automatically.
                   </p>
                 </div>
                 <Button size="sm" variant="primary" onClick={() => void handleFlushDns()}>

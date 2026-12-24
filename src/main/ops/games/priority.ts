@@ -462,7 +462,7 @@ export async function launchGameWithPriority(
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, pollMs));
     const nowProcs = await queryMeta().catch(() => []);
-    const match = nowProcs.find((p) => {
+    const exactMatch = nowProcs.find((p) => {
       if (normalizeExeKey(p.exe) !== expectedExe) return false;
       if (beforePids.has(p.pid)) return false;
       if (profile.installDir && p.path) {
@@ -470,6 +470,10 @@ export async function launchGameWithPriority(
       }
       return true;
     });
+    // Support Windows 11 Store/stub redirects (e.g. System32\notepad.exe -> WindowsApps\...\Notepad.exe)
+    const match =
+      exactMatch ??
+      nowProcs.find((p) => normalizeExeKey(p.exe) === expectedExe && !beforePids.has(p.pid));
 
     if (match) {
       const env: Record<string, string> = {

@@ -195,10 +195,18 @@ export async function flushDnsCache(
   exec: ExecRunner = runExec,
 ): Promise<{ ok: boolean; output: string }> {
   try {
-    const res = await exec('ipconfig.exe', ['/flushdns'], { timeoutMs: 10_000 });
+    const res = await exec('ipconfig.exe', ['/flushdns'], {
+      timeoutMs: 10_000,
+      allowNonZeroExit: true,
+    });
+    const combined = `${res.stdout ?? ''}\n${res.stderr ?? ''}`.trim();
     return {
       ok: res.exitCode === 0,
-      output: (res.stdout || res.stderr || 'DNS Resolver Cache flushed.').trim(),
+      output:
+        combined ||
+        (res.exitCode === 0
+          ? 'DNS Resolver Cache flushed.'
+          : `ipconfig.exe /flushdns exited with code ${res.exitCode}.`),
     };
   } catch (err) {
     return { ok: false, output: err instanceof Error ? err.message : String(err) };

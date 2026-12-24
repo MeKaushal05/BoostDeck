@@ -26,8 +26,6 @@ export function parseXboxAppxManifest(xml: string): {
   const exeMatchAlt = xml.match(/<Application\b[^>]*\bExecutable="([^"]+)"[^>]*\bId="([^"]+)"/i);
   const markedAsGame =
     /Category="windows\.game"/i.test(xml) ||
-    /XboxLive/i.test(xml) ||
-    /Gaming\.Xbox/i.test(xml) ||
     /Microsoft\.GameConfig/i.test(xml) ||
     /GameRuntime/i.test(xml);
 
