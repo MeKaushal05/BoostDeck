@@ -465,7 +465,10 @@ describe('cleaners security and safety rules', () => {
       runningExesFn: async () => new Set(),
     });
     expect(aliasScan.result.cleaners[0].status).toBe('ready');
-    expect(aliasScan.result.cleaners[0].roots[0].toLowerCase()).toBe(realCache.toLowerCase());
+    const canonicalRealCache = (await guard.lstatEntry(realCache))!.fullPath;
+    expect(aliasScan.result.cleaners[0].roots[0].toLowerCase()).toBe(
+      canonicalRealCache.toLowerCase(),
+    );
     const cleaned = await executeClean({
       cleanerIds: ['test-root'],
       confirmed: true,
