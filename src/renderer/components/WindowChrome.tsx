@@ -53,7 +53,7 @@ const CORE_NAV: NavEntry[] = [
   { id: 'boost', label: 'Boost', icon: Gauge, previewReady: true },
   { id: 'background', label: 'Background', icon: Layers, previewReady: true },
   { id: 'library', label: 'Library', icon: LayoutGrid, statusTag: 'Soon' },
-  { id: 'clean', label: 'Clean', icon: Trash2, statusTag: 'Soon' },
+  { id: 'clean', label: 'Clean', icon: Trash2 },
   { id: 'fix', label: 'Game Fixer', icon: Wrench, statusTag: 'Soon' },
   { id: 'tweaks', label: 'Tweaks', icon: SlidersHorizontal },
   { id: 'diagnose', label: 'Diagnose', icon: Activity, statusTag: 'Soon' },

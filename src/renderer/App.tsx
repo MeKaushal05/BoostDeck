@@ -8,7 +8,6 @@ import {
   HardDrive,
   LayoutGrid,
   RotateCcw,
-  Trash2,
   Wrench,
 } from 'lucide-react';
 import { WindowChrome, type NavRouteId } from './components/WindowChrome';
@@ -19,6 +18,8 @@ import { BoostPreview } from './previews/BoostPreview';
 import { BoostPage } from './pages/BoostPage';
 import { BackgroundPreview } from './previews/BackgroundPreview';
 import { BackgroundPage } from './pages/BackgroundPage';
+import { CleanPage } from './pages/CleanPage';
+import { CleanPreview } from './previews/CleanPreview';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TweaksPage } from './pages/TweaksPage';
@@ -235,24 +236,8 @@ function AppShell() {
               />
             }
           />
-          <Route
-            path="/clean"
-            element={
-              <PlaceholderPage
-                title="Clean"
-                status="Planned"
-                icon={Trash2}
-                summary="Gaming launcher and GPU shader cache cleanup with mandatory preview."
-                scopeNotes={[
-                  'Windows temp, DirectX shader cache, NVIDIA/AMD/Intel shader caches, and launcher caches.',
-                  'Scan sizes first → tick groups → dry-run preview list → delete inside allowlisted roots only.',
-                  'Offers Recycle Bin where possible and reports total reclaimed bytes.',
-                ]}
-                guardrail="Never touches browsers, Documents, Desktop, or any path denied by privacyGuard.ts."
-                onGoToBoost={() => handleSelectRoute('boost')}
-              />
-            }
-          />
+          <Route path="/clean" element={<CleanPage />} />
+          <Route path="/preview/clean" element={<CleanPreview />} />
           <Route
             path="/fix"
             element={

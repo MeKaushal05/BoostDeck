@@ -45,12 +45,34 @@ export class PrivacyViolationError extends Error {
   }
 }
 
+export interface GuardedDirEntry {
+  name: string;
+  fullPath: string;
+  isFile: boolean;
+  isDirectory: boolean;
+  isSymbolicLink: boolean;
+  size: number;
+  mtimeMs: number;
+  ctimeMs: number;
+  birthtimeMs: number;
+}
+
+export interface GuardedDeleteResult {
+  deleted: boolean;
+  path: string;
+  reason?: string;
+  code?:
+    'privacy-denied' | 'outside-root' | 'symlink' | 'not-file' | 'in-use' | 'not-found' | 'error';
+}
+
 export interface PrivacyGuard {
   checkPath(targetPath: string, action: PrivacyAction): Promise<PrivacyCheckResult>;
   assertPathAllowed(targetPath: string, action: PrivacyAction): Promise<string>;
   readFile(targetPath: string, encoding: BufferEncoding): Promise<string>;
   readFileBuffer(targetPath: string): Promise<Buffer>;
   listDir(targetPath: string): Promise<string[]>;
+  lstatEntry(targetPath: string): Promise<GuardedDirEntry | null>;
+  listDirEntries(targetPath: string): Promise<GuardedDirEntry[]>;
   copyFile(sourcePath: string, destPath: string): Promise<void>;
   writeFile(
     targetPath: string,
@@ -58,6 +80,7 @@ export interface PrivacyGuard {
     options?: { ensureParentDir?: boolean },
   ): Promise<void>;
   deletePath(targetPath: string, options?: { recursive?: boolean }): Promise<void>;
+  deleteFileUnderRoot(filePath: string, allowedRoot: string): Promise<GuardedDeleteResult>;
 }
 
 interface DenyRule {
@@ -548,6 +571,43 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
     return result.resolvedPath;
   };
 
+  const isStrictlyInside = (candidateNorm: string, rootNorm: string): boolean => {
+    if (!rootNorm || candidateNorm === rootNorm) return false;
+    return candidateNorm.startsWith(`${rootNorm}/`);
+  };
+
+  const hasTraversalSegment = (raw: string): boolean => {
+    return raw.split(/[\\/]+/).some((seg) => seg === '..');
+  };
+
+  const checkIntermediateSymlinks = async (
+    rootAbs: string,
+    targetAbs: string,
+  ): Promise<string | null> => {
+    const rel = path.relative(rootAbs, targetAbs);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+      return 'Path escapes the allowlisted root directory.';
+    }
+    let cursor = rootAbs;
+    try {
+      const rootStat = await fs.lstat(cursor);
+      if (rootStat.isSymbolicLink()) {
+        return 'Allowlisted root is a symbolic link or junction.';
+      }
+    } catch {
+      return null;
+    }
+    const parts = rel.split(path.sep).filter((p) => p.length > 0);
+    for (const part of parts) {
+      cursor = path.join(cursor, part);
+      const st = await fs.lstat(cursor);
+      if (st.isSymbolicLink()) {
+        return `Refused symbolic link or junction inside root: ${cursor}`;
+      }
+    }
+    return null;
+  };
+
   return {
     checkPath,
     assertPathAllowed,
@@ -562,6 +622,52 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
     async listDir(targetPath: string) {
       const safe = await assertPathAllowed(targetPath, 'list');
       return fs.readdir(safe);
+    },
+    async lstatEntry(targetPath: string): Promise<GuardedDirEntry | null> {
+      const safe = await assertPathAllowed(targetPath, 'list');
+      try {
+        const st = await fs.lstat(safe);
+        return {
+          name: path.basename(safe),
+          fullPath: safe,
+          isFile: st.isFile(),
+          isDirectory: st.isDirectory(),
+          isSymbolicLink: st.isSymbolicLink(),
+          size: st.size,
+          mtimeMs: st.mtimeMs,
+          ctimeMs: st.ctimeMs,
+          birthtimeMs: st.birthtimeMs,
+        };
+      } catch (err: unknown) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+        throw err;
+      }
+    },
+    async listDirEntries(targetPath: string): Promise<GuardedDirEntry[]> {
+      const safe = await assertPathAllowed(targetPath, 'list');
+      const names = await fs.readdir(safe);
+      const entries: GuardedDirEntry[] = [];
+      for (const name of names) {
+        const full = path.join(safe, name);
+        try {
+          const st = await fs.lstat(full);
+          entries.push({
+            name,
+            fullPath: full,
+            isFile: st.isFile(),
+            isDirectory: st.isDirectory(),
+            isSymbolicLink: st.isSymbolicLink(),
+            size: st.size,
+            mtimeMs: st.mtimeMs,
+            ctimeMs: st.ctimeMs,
+            birthtimeMs: st.birthtimeMs,
+          });
+        } catch {
+          // Skip unreadable or vanished entries safely.
+        }
+      }
+      return entries;
     },
     async copyFile(sourcePath: string, destPath: string) {
       const safeSrc = await assertPathAllowed(sourcePath, 'copy');
@@ -578,6 +684,171 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
     async deletePath(targetPath: string, deleteOpts) {
       const safe = await assertPathAllowed(targetPath, 'delete');
       await fs.rm(safe, { recursive: deleteOpts?.recursive ?? false, force: false });
+    },
+    async deleteFileUnderRoot(filePath: string, allowedRoot: string): Promise<GuardedDeleteResult> {
+      if (
+        typeof filePath !== 'string' ||
+        typeof allowedRoot !== 'string' ||
+        filePath.trim().length === 0 ||
+        allowedRoot.trim().length === 0
+      ) {
+        return {
+          deleted: false,
+          path: String(filePath),
+          code: 'outside-root',
+          reason: 'Invalid file or allowlisted root path.',
+        };
+      }
+      if (hasTraversalSegment(filePath) || hasTraversalSegment(allowedRoot)) {
+        return {
+          deleted: false,
+          path: filePath,
+          code: 'outside-root',
+          reason: 'Path traversal segments (..) are refused.',
+        };
+      }
+
+      const rootCheck = await checkPath(allowedRoot, 'delete');
+      if (!rootCheck.allowed) {
+        return {
+          deleted: false,
+          path: filePath,
+          code: 'privacy-denied',
+          reason: rootCheck.reason ?? 'Allowlisted root is denied by privacy guard.',
+        };
+      }
+
+      const fileCheck = await checkPath(filePath, 'delete');
+      if (!fileCheck.allowed) {
+        return {
+          deleted: false,
+          path: filePath,
+          code: 'privacy-denied',
+          reason: fileCheck.reason ?? 'Target path is denied by privacy guard.',
+        };
+      }
+
+      const rootAbs = path.resolve(stripExtendedPrefix(allowedRoot));
+      const targetAbs = path.resolve(stripExtendedPrefix(filePath));
+
+      // Verify raw lexical confinement first (prevents sibling-prefix tricks like Cache2 vs Cache).
+      if (!isStrictlyInside(normalizeForCompare(targetAbs), normalizeForCompare(rootAbs))) {
+        return {
+          deleted: false,
+          path: filePath,
+          code: 'outside-root',
+          reason: 'Target path is outside the allowlisted cache root.',
+        };
+      }
+
+      // Refuse symlinks/junctions anywhere from allowedRoot down to targetAbs.
+      try {
+        const linkErr = await checkIntermediateSymlinks(rootAbs, targetAbs);
+        if (linkErr) {
+          return {
+            deleted: false,
+            path: filePath,
+            code: 'symlink',
+            reason: linkErr,
+          };
+        }
+      } catch (err: unknown) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT') {
+          return {
+            deleted: false,
+            path: filePath,
+            code: 'not-found',
+            reason: 'File no longer exists.',
+          };
+        }
+        return {
+          deleted: false,
+          path: filePath,
+          code: 'in-use',
+          reason: 'In use or inaccessible.',
+        };
+      }
+
+      // Double-check target is a regular file (never unlink directories or links).
+      let targetStat: fsCallback.Stats;
+      try {
+        targetStat = await fs.lstat(targetAbs);
+      } catch (err: unknown) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT') {
+          return {
+            deleted: false,
+            path: filePath,
+            code: 'not-found',
+            reason: 'File no longer exists.',
+          };
+        }
+        return {
+          deleted: false,
+          path: filePath,
+          code: 'in-use',
+          reason: 'In use or inaccessible.',
+        };
+      }
+      if (targetStat.isSymbolicLink()) {
+        return {
+          deleted: false,
+          path: filePath,
+          code: 'symlink',
+          reason: 'Refused to delete a symbolic link or junction.',
+        };
+      }
+      if (!targetStat.isFile()) {
+        return {
+          deleted: false,
+          path: filePath,
+          code: 'not-file',
+          reason: 'Target is not a regular file.',
+        };
+      }
+
+      // Canonicalize both paths via native realpath (handles 8.3 short paths & junctions).
+      const realRoot = await resolveWithAncestors(rootAbs, realpathFn);
+      const realFile = await resolveWithAncestors(targetAbs, realpathFn);
+      if (!isStrictlyInside(normalizeForCompare(realFile), normalizeForCompare(realRoot))) {
+        return {
+          deleted: false,
+          path: filePath,
+          code: 'outside-root',
+          reason: 'Resolved real path escapes the allowlisted cache root.',
+        };
+      }
+
+      // Single unlink attempt — zero aggressive retries, zero force killing.
+      try {
+        await fs.unlink(realFile);
+        return { deleted: true, path: realFile };
+      } catch (err: unknown) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') {
+          return {
+            deleted: false,
+            path: filePath,
+            code: 'in-use',
+            reason: 'In use or locked by another process.',
+          };
+        }
+        if (code === 'ENOENT') {
+          return {
+            deleted: false,
+            path: filePath,
+            code: 'not-found',
+            reason: 'File disappeared before deletion.',
+          };
+        }
+        return {
+          deleted: false,
+          path: filePath,
+          code: 'error',
+          reason: err instanceof Error ? err.message : String(err),
+        };
+      }
     },
   };
 }

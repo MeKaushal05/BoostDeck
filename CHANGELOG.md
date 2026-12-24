@@ -6,6 +6,7 @@ All notable user-facing changes to BoostDeck will be documented here.
 
 ### Added
 
+- Cache Clean screen with preview-first scanning (`resources/cleaners.json`), default-unchecked checkboxes, running-app and active-game guards, explicit leaf-cache allowlisting (never touches logins, cookies, sessions, or `Local Storage`), 7-day triple-timestamp age rule (`mtime`, `ctime`, `birthtime`) for Windows temp and crash dumps, permanent-delete confirmation dialog, local-only last-run clean log (`%APPDATA%/BoostDeck/clean-log.json`), and strict `privacyGuard` + symlink/junction enforcement
 - Live Boost screen with press-and-hold session ring, animated metrics, Before/After memory breakdown bar, live CPU/RAM sparklines, and persisted session recovery if closed mid-boost
 - Boost checklist covering detected Windows power plans (`powercfg /list`), Game Mode, pausing toast notifications, working-set trim for user-ticked unlocked apps, and saved background rules with automatic reopen on restore
 - Optional auto-boost game detector (process-list polling only) and optional Smart suggestions (notification only, never acts silently)

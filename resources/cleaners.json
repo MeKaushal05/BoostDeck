@@ -1,0 +1,305 @@
+{
+  "schemaVersion": 1,
+  "cleaners": [
+    {
+      "id": "windows-temp",
+      "name": "Windows temporary files",
+      "group": "Windows",
+      "description": "Stale temp files older than 7 days (all three timestamps: modified, changed, and created).",
+      "roots": ["%TEMP%", "%WINDIR%\\Temp"],
+      "patterns": ["*"],
+      "minAgeDays": 7,
+      "blockedWhileRunning": [],
+      "blockedWhileAnyGameRunning": false,
+      "verifiedOnMachine": true,
+      "risk": "low",
+      "rebuildNote": "Windows and apps recreate temp files as needed."
+    },
+    {
+      "id": "directx-shader",
+      "name": "DirectX shader cache",
+      "group": "GPU Shader",
+      "description": "Compiled Direct3D shader cache files created by Windows and games.",
+      "roots": ["%LOCALAPPDATA%\\D3DSCache"],
+      "patterns": ["*"],
+      "minAgeDays": 0,
+      "blockedWhileRunning": [],
+      "blockedWhileAnyGameRunning": true,
+      "verifiedOnMachine": true,
+      "risk": "low",
+      "rebuildNote": "Rebuilt automatically; first launch of a game may briefly compile shaders."
+    },
+    {
+      "id": "nvidia-dx-shader",
+      "name": "NVIDIA DirectX & OpenGL shader caches",
+      "group": "GPU Shader",
+      "description": "Compiled shader caches stored by the NVIDIA graphics driver.",
+      "roots": ["%LOCALAPPDATA%\\NVIDIA\\DXCache", "%LOCALAPPDATA%\\NVIDIA\\GLCache"],
+      "patterns": ["*"],
+      "minAgeDays": 0,
+      "blockedWhileRunning": [],
+      "blockedWhileAnyGameRunning": true,
+      "verifiedOnMachine": true,
+      "risk": "low",
+      "rebuildNote": "Rebuilt automatically by the NVIDIA driver."
+    },
+    {
+      "id": "nvidia-legacy-cache",
+      "name": "NVIDIA legacy NV_Cache",
+      "group": "GPU Shader",
+      "description": "Legacy NVIDIA shader cache locations used by older driver releases.",
+      "roots": [
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NV_Cache",
+        "%PROGRAMDATA%\\NVIDIA Corporation\\NV_Cache"
+      ],
+      "patterns": ["*"],
+      "minAgeDays": 0,
+      "blockedWhileRunning": [],
+      "blockedWhileAnyGameRunning": true,
+      "verifiedOnMachine": false,
+      "risk": "low",
+      "rebuildNote": "Rebuilt automatically if used by your driver."
+    },
+    {
+      "id": "amd-shader",
+      "name": "AMD shader caches",
+      "group": "GPU Shader",
+      "description": "DirectX, OpenGL, and Vulkan compiled shader caches stored by AMD drivers.",
+      "roots": [
+        "%LOCALAPPDATA%\\AMD\\DxCache",
+        "%LOCALAPPDATA%\\AMD\\DxcCache",
+        "%LOCALAPPDATA%\\AMD\\GLCache",
+        "%LOCALAPPDATA%\\AMD\\OglCache",
+        "%LOCALAPPDATA%\\AMD\\VkCache"
+      ],
+      "patterns": ["*"],
+      "minAgeDays": 0,
+      "blockedWhileRunning": [],
+      "blockedWhileAnyGameRunning": true,
+      "verifiedOnMachine": false,
+      "risk": "low",
+      "rebuildNote": "Rebuilt automatically by the AMD driver."
+    },
+    {
+      "id": "intel-shader",
+      "name": "Intel shader caches",
+      "group": "GPU Shader",
+      "description": "Compiled shader caches stored by Intel graphics drivers.",
+      "roots": ["%LOCALAPPDATA%\\Intel\\ShaderCache", "%LOCALAPPDATA%\\Low\\Intel\\ShaderCache"],
+      "patterns": ["*"],
+      "minAgeDays": 0,
+      "blockedWhileRunning": [],
+      "blockedWhileAnyGameRunning": true,
+      "verifiedOnMachine": false,
+      "risk": "low",
+      "rebuildNote": "Rebuilt automatically by the Intel driver."
+    },
+    {
+      "id": "steam-http-cache",
+      "name": "Steam HTTP cache",
+      "group": "Launcher",
+      "description": "Pure HTTP cache under Steam's appcache folder (leaves librarycache, stats, and depotcache untouched).",
+      "roots": ["%STEAMPATH%\\appcache\\httpcache"],
+      "patterns": ["*"],
+      "minAgeDays": 0,
+      "blockedWhileRunning": ["steam.exe", "steamwebhelper.exe"],
+      "blockedWhileAnyGameRunning": false,
+      "verifiedOnMachine": true,
+      "risk": "low",
+      "rebuildNote": "Steam re-fetches store and community assets on demand."
+    },
+    {
+      "id": "steam-shader-cache",
+      "name": "Steam shader cache",
+      "group": "Launcher",
+      "description": "Pre-compiled Steam shader cache files (never touches game installs or userdata saves).",
+      "roots": ["%STEAMPATH%\\steamapps\\shadercache"],
+      "patterns": ["*"],
+      "minAgeDays": 0,
+      "blockedWhileRunning": ["steam.exe", "steamwebhelper.exe"],
+      "blockedWhileAnyGameRunning": true,
+      "verifiedOnMachine": true,
+      "risk": "low",
+      "rebuildNote": "Rebuilt or re-downloaded by Steam."
+    },
+    {
+      "id": "steam-web-cache",
+      "name": "Steam embedded web leaf caches",
+      "group": "Launcher",
+      "description": "Explicit Cache, Code Cache, and GPU/shader subfolders only. Parent htmlcache\\Default (cookies, logins, Local Storage) is never touched.",
+      "roots": [
+        "%LOCALAPPDATA%\\Steam\\htmlcache\\Default\\Cache",
+        "%LOCALAPPDATA%\\Steam\\htmlcache\\Default\\Code Cache",
+        "%LOCALAPPDATA%\\Steam\\htmlcache\\Default\\GPUCache",
+        "%LOCALAPPDATA%\\Steam\\htmlcache\\Default\\DawnGraphiteCache",
+        "%LOCALAPPDATA%\\Steam\\htmlcache\\Default\\DawnWebGPUCache",
+        "%LOCALAPPDATA%\\Steam\\htmlcache\\GrShaderCache",
+        "%LOCALAPPDATA%\\Steam\\htmlcache\\GraphiteDawnCache",
+        "%LOCALAPPDATA%\\Steam\\htmlcache\\ShaderCache"
+      ],
+      "patterns": ["*"],
+      "minAgeDays": 0,
+      "blockedWhileRunning": ["steam.exe", "steamwebhelper.exe"],
+      "blockedWhileAnyGameRunning": false,
+      "verifiedOnMachine": true,
+      "risk": "low",
+      "rebuildNote": "Steam rebuilds cached store images and scripts on next launch."
+    },
+    {
+      "id": "epic-web-cache",
+      "name": "Epic Games Launcher leaf caches",
+      "group": "Launcher",
+      "description": "Explicit Cache subfolders only inside Epic webcache folders (never touches parent session or login files).",
+      "roots": [
+        "%LOCALAPPDATA%\\EpicGamesLauncher\\Saved\\webcache\\Cache",
+        "%LOCALAPPDATA%\\EpicGamesLauncher\\Saved\\webcache_4147\\Cache",
+        "%LOCALAPPDATA%\\EpicGamesLauncher\\Saved\\webcache_4430\\Cache"
+      ],
+      "patterns": ["*"],
+      "minAgeDays": 0,
+      "blockedWhileRunning": ["epicgameslauncher.exe", "epicwebhelper.exe"],
+      "blockedWhileAnyGameRunning": false,
+      "verifiedOnMachine": false,
+      "risk": "low",
+      "rebuildNote": "Epic Games Launcher rebuilds web assets on next launch."
+    },
+    {
+      "id": "nvidia-app-cache",
+      "name": "NVIDIA App leaf caches",
+      "group": "Gaming App",
+      "description": "Explicit Cache, Code Cache, and GPU/shader subfolders inside NVIDIA App CefCache. NvAccount and Default login/cookie data are never touched.",
+      "roots": [
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA App\\CefCache\\Default\\Cache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA App\\CefCache\\Default\\Code Cache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA App\\CefCache\\Default\\GPUCache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA App\\CefCache\\Default\\DawnGraphiteCache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA App\\CefCache\\Default\\DawnWebGPUCache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA App\\CefCache\\GrShaderCache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA App\\CefCache\\GraphiteDawnCache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA App\\CefCache\\ShaderCache"
+      ],
+      "patterns": ["*"],
+      "minAgeDays": 0,
+      "blockedWhileRunning": ["nvidia app.exe", "nvidia overlay.exe"],
+      "blockedWhileAnyGameRunning": false,
+      "verifiedOnMachine": true,
+      "risk": "low",
+      "rebuildNote": "NVIDIA App rebuilds UI caches on next open."
+    },
+    {
+      "id": "nvidia-overlay-cache",
+      "name": "NVIDIA Overlay leaf caches",
+      "group": "Gaming App",
+      "description": "Explicit Cache, Code Cache, and GPU/shader subfolders inside NVIDIA Overlay CefCache. Parent Default login/cookie data is never touched.",
+      "roots": [
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA Overlay\\CefCache\\Default\\Cache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA Overlay\\CefCache\\Default\\Code Cache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA Overlay\\CefCache\\Default\\GPUCache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA Overlay\\CefCache\\Default\\DawnGraphiteCache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA Overlay\\CefCache\\Default\\DawnWebGPUCache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA Overlay\\CefCache\\GrShaderCache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA Overlay\\CefCache\\GraphiteDawnCache",
+        "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA Overlay\\CefCache\\ShaderCache"
+      ],
+      "patterns": ["*"],
+      "minAgeDays": 0,
+      "blockedWhileRunning": ["nvidia overlay.exe"],
+      "blockedWhileAnyGameRunning": false,
+      "verifiedOnMachine": true,
+      "risk": "low",
+      "rebuildNote": "NVIDIA Overlay rebuilds cached UI assets on next launch."
+    },
+    {
+      "id": "roblox-http-cache",
+      "name": "Roblox HTTP cache",
+      "group": "Gaming App",
+      "description": "Temporary HTTP asset cache created by Roblox (never touches Downloads or account settings).",
+      "roots": ["%LOCALAPPDATA%\\Roblox\\http"],
+      "patterns": ["*"],
+      "minAgeDays": 0,
+      "blockedWhileRunning": ["robloxplayerbeta.exe"],
+      "blockedWhileAnyGameRunning": false,
+      "verifiedOnMachine": false,
+      "risk": "low",
+      "rebuildNote": "Roblox re-downloads assets on demand."
+    },
+    {
+      "id": "obs-shader-cache",
+      "name": "OBS Studio shader cache",
+      "group": "Gaming App",
+      "description": "Compiled GPU shader cache created by OBS Studio (never touches scenes, profiles, or recordings).",
+      "roots": ["%APPDATA%\\obs-studio\\shader_cache"],
+      "patterns": ["*"],
+      "minAgeDays": 0,
+      "blockedWhileRunning": ["obs64.exe"],
+      "blockedWhileAnyGameRunning": true,
+      "verifiedOnMachine": false,
+      "risk": "low",
+      "rebuildNote": "Rebuilt automatically when OBS starts."
+    },
+    {
+      "id": "crash-dumps",
+      "name": "Windows crash dumps (.dmp)",
+      "group": "Gaming App",
+      "description": "Old application crash dump files (*.dmp) where modified, changed, and created dates are all older than 7 days.",
+      "roots": ["%LOCALAPPDATA%\\CrashDumps"],
+      "patterns": ["*.dmp"],
+      "minAgeDays": 7,
+      "blockedWhileRunning": [],
+      "blockedWhileAnyGameRunning": false,
+      "verifiedOnMachine": true,
+      "risk": "low",
+      "rebuildNote": "Diagnostic crash dumps only; not needed unless debugging a recent crash."
+    }
+  ],
+  "skippedMixedFolders": [
+    {
+      "path": "%LOCALAPPDATA%\\Steam\\htmlcache\\Default",
+      "reason": "Contains cookies (Network), Login Data, Local Storage, Session Storage, History, Preferences, and ClientCertificates. Only explicit leaf cache subfolders are cleaned."
+    },
+    {
+      "path": "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA App\\CefCache\\Default",
+      "reason": "Contains cookies (Network), Login Data, Local Storage, IndexedDB, and trusted_vault.pb. Only explicit leaf cache subfolders are cleaned."
+    },
+    {
+      "path": "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA Overlay\\CefCache\\Default",
+      "reason": "Contains cookies (Network), Login Data, Local Storage, Session Storage, and History. Only explicit leaf cache subfolders are cleaned."
+    },
+    {
+      "path": "%LOCALAPPDATA%\\NVIDIA Corporation\\NVIDIA App\\NvAccount",
+      "reason": "Holds account sign-in state."
+    },
+    {
+      "path": "%STEAMPATH%\\depotcache",
+      "reason": "Holds download/update manifest chunks; deleting can interrupt or trigger re-verification of game downloads."
+    },
+    {
+      "path": "%STEAMPATH%\\appcache\\librarycache",
+      "reason": "Stores local library artwork and metadata rather than pure temporary HTTP cache."
+    },
+    {
+      "path": "%APPDATA%\\discord\\Cache",
+      "reason": "Blocked by privacyGuard (messaging application folder)."
+    },
+    {
+      "path": "%LOCALAPPDATA%\\Blizzard Entertainment\\BrowserCaches",
+      "reason": "Omitted until pure leaf cache subfolders can be verified without risking cookies or login state."
+    },
+    {
+      "path": "%PROGRAMDATA%\\Battle.net\\Agent\\data\\cache",
+      "reason": "Omitted for now because it could not be verified as a pure disposable cache."
+    },
+    {
+      "path": "%LOCALAPPDATA%\\Electronic Arts\\EA Desktop\\cache",
+      "reason": "Omitted for now because it could not be verified as free of session/login data."
+    },
+    {
+      "path": "%PROGRAMFILES(X86)%\\Ubisoft\\Ubisoft Game Launcher\\cache",
+      "reason": "Omitted for now because it is inside Program Files and unverified as a pure disposable cache."
+    },
+    {
+      "path": "%PROGRAMDATA%\\GOG.com\\Galaxy\\webcache",
+      "reason": "Embedded browser folder may contain cookies or login sessions."
+    }
+  ]
+}

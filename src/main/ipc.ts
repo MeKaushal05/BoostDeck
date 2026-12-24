@@ -17,6 +17,9 @@ import { createRulesStore, LockedItemError, type RulesStore } from './ops/backgr
 import { listWindowsServices } from './ops/background/services';
 import { listStartupItems, toggleStartupItem } from './ops/background/startup';
 import { createBoostEngine, type BoostEngine } from './ops/boost/boostEngine';
+import { executeClean } from './ops/cleaners/cleaner';
+import { createCleanLogStore } from './ops/cleaners/cleanLog';
+import { scanCleaners, type InternalCleanScanSnapshot } from './ops/cleaners/scanner';
 import { createJournalStore, type JournalStore } from './ops/journal';
 import { revertAllAnyPending, revertAnyJournalEntry } from './ops/journalDispatcher';
 import { applyTweakWithJournal, listTweaks } from './ops/tweaks';
@@ -157,6 +160,8 @@ export function registerIpcHandlers(
   const journal = options.journal ?? createJournalStore();
   const rulesStore = options.rulesStore ?? createRulesStore();
   const boostEngine = options.boostEngine ?? createBoostEngine({ journal, rulesStore });
+  const cleanLogStore = createCleanLogStore();
+  let lastCleanScan: InternalCleanScanSnapshot | null = null;
 
   ipcMain.handle(IPC_CHANNELS.APP_GET_VERSION, (event): AppVersionInfo => {
     assertTrustedSender(event, getMainWindow);
@@ -346,6 +351,44 @@ export function registerIpcHandlers(
       return boostEngine.getStatus();
     }
     return boostEngine.updateChecklist(patch as Partial<BoostChecklistPrefsDto>);
+  });
+
+  // Clean IPC handlers (preview mandatory before permanent deletion)
+  ipcMain.handle(IPC_CHANNELS.CLEAN_SCAN, async (event) => {
+    assertTrustedSender(event, getMainWindow);
+    lastCleanScan = await scanCleaners();
+    return lastCleanScan.result;
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.CLEAN_EXECUTE,
+    async (event, cleanerIds: unknown, confirmed: unknown) => {
+      assertTrustedSender(event, getMainWindow);
+      if (confirmed !== true) {
+        return {
+          status: 'error',
+          message: 'Cleaning requires explicit confirmation after preview.',
+        };
+      }
+      if (!Array.isArray(cleanerIds) || cleanerIds.some((x) => typeof x !== 'string')) {
+        return { status: 'error', message: 'Invalid cleaner selection.' };
+      }
+      const outcome = await executeClean({
+        cleanerIds: cleanerIds as string[],
+        confirmed: true,
+        snapshot: lastCleanScan,
+        logStore: cleanLogStore,
+      });
+      if (outcome.status === 'completed') {
+        lastCleanScan = null;
+      }
+      return outcome;
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.CLEAN_GET_LOG, async (event) => {
+    assertTrustedSender(event, getMainWindow);
+    return cleanLogStore.load();
   });
 
   ipcMain.handle(IPC_CHANNELS.WINDOW_MINIMIZE, (event) => {

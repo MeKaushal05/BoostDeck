@@ -180,6 +180,7 @@ async function runShellCapture(outDir: string): Promise<void> {
   const routes: Array<[string, string]> = [
     ['boost', '/'],
     ['background', '/background'],
+    ['clean', '/clean'],
     ['tweaks', '/tweaks'],
     ['library', '/library'],
     ['settings', '/settings'],

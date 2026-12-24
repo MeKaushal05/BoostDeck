@@ -38,6 +38,12 @@ const api: BoostDeckApi = {
     updateSettings: (patch) => ipcRenderer.invoke(IPC_CHANNELS.BOOST_UPDATE_SETTINGS, patch),
     updateChecklist: (patch) => ipcRenderer.invoke(IPC_CHANNELS.BOOST_UPDATE_CHECKLIST, patch),
   },
+  clean: {
+    scan: () => ipcRenderer.invoke(IPC_CHANNELS.CLEAN_SCAN),
+    execute: (cleanerIds, confirmed) =>
+      ipcRenderer.invoke(IPC_CHANNELS.CLEAN_EXECUTE, cleanerIds, confirmed),
+    getLog: () => ipcRenderer.invoke(IPC_CHANNELS.CLEAN_GET_LOG),
+  },
   window: {
     minimize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_MINIMIZE),
     toggleMaximize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_TOGGLE_MAXIMIZE),

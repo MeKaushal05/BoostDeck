@@ -23,6 +23,9 @@ export const IPC_CHANNELS = {
   BOOST_RESTORE: 'boostdeck:boost:restore',
   BOOST_UPDATE_SETTINGS: 'boostdeck:boost:update-settings',
   BOOST_UPDATE_CHECKLIST: 'boostdeck:boost:update-checklist',
+  CLEAN_SCAN: 'boostdeck:clean:scan',
+  CLEAN_EXECUTE: 'boostdeck:clean:execute',
+  CLEAN_GET_LOG: 'boostdeck:clean:get-log',
   WINDOW_MINIMIZE: 'boostdeck:window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'boostdeck:window:toggle-maximize',
   WINDOW_CLOSE: 'boostdeck:window:close',
@@ -310,6 +313,66 @@ export type BoostRestoreResultDto =
     }
   | { status: 'account-mismatch'; message: string };
 
+export interface CleanSkippedMixedFolderDto {
+  path: string;
+  reason: string;
+}
+
+export interface CleanPreviewCleanerDto {
+  id: string;
+  name: string;
+  group: 'Windows' | 'GPU Shader' | 'Launcher' | 'Gaming App';
+  description: string;
+  rebuildNote: string;
+  risk: 'low' | 'medium' | 'high';
+  minAgeDays: number;
+  verifiedOnMachine: boolean;
+  status: 'ready' | 'empty' | 'all-recent' | 'not-found' | 'blocked-running' | 'skipped';
+  blockedByProcess: string | null;
+  roots: string[];
+  skippedRoots: Array<{ path: string; reason: string }>;
+  eligibleFileCount: number;
+  eligibleBytes: number;
+  totalSeenFileCount: number;
+  totalSeenBytes: number;
+  skippedTooNewCount: number;
+  skippedSymlinkCount: number;
+  skippedUnreadableCount: number;
+  skippedPatternCount: number;
+  samplePaths: string[];
+}
+
+export interface CleanScanResultDto {
+  scannedAt: string;
+  cleaners: CleanPreviewCleanerDto[];
+  skippedMixedFolders: CleanSkippedMixedFolderDto[];
+  totalEligibleBytes: number;
+  totalEligibleFiles: number;
+  steamSkipReason?: string;
+}
+
+export interface CleanCleanerResultDto {
+  id: string;
+  name: string;
+  deletedCount: number;
+  freedBytes: number;
+  skippedCount: number;
+  blockedByProcess: string | null;
+  deletedPaths: string[];
+  skippedItems: Array<{ path: string; reason: string }>;
+}
+
+export interface CleanRunLogDto {
+  timestamp: string;
+  totalDeletedCount: number;
+  totalFreedBytes: number;
+  totalSkippedCount: number;
+  cleaners: CleanCleanerResultDto[];
+}
+
+export type CleanExecuteResultDto =
+  { status: 'completed'; log: CleanRunLogDto } | { status: 'error'; message: string };
+
 export interface BoostDeckApi {
   app: {
     getVersion: () => Promise<AppVersionInfo>;
@@ -346,6 +409,11 @@ export interface BoostDeckApi {
       patch: Partial<Omit<BoostSettingsDto, 'schemaVersion'>>,
     ) => Promise<BoostStatusDto>;
     updateChecklist: (patch: Partial<BoostChecklistPrefsDto>) => Promise<BoostStatusDto>;
+  };
+  clean: {
+    scan: () => Promise<CleanScanResultDto>;
+    execute: (cleanerIds: string[], confirmed: boolean) => Promise<CleanExecuteResultDto>;
+    getLog: () => Promise<CleanRunLogDto | null>;
   };
   window: {
     minimize: () => Promise<void>;
