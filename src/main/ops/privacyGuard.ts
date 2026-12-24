@@ -384,6 +384,7 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
       currentUsers: string[];
       vaultAllowed: string[];
     },
+    checkOtherUsers: boolean,
   ): PrivacyCheckResult => {
     const norm = normalizeForCompare(resolvedPath);
     const segments = splitSegments(norm);
@@ -405,20 +406,24 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
     }
 
     // Block other users' profiles (e.g., C:\Users\SomeoneElse\...).
-    for (const usersRootNorm of canonical.usersRoots) {
-      if (segments.length > 0 && isSameOrInside(norm, usersRootNorm)) {
-        const rootSegCount = splitSegments(usersRootNorm).length;
-        if (segments.length > rootSegCount) {
-          const userEntry = [...segments.slice(0, rootSegCount + 1)].join('/');
-          const fullPrefix = /^[a-z]:/i.test(usersRootNorm) ? userEntry : `/${userEntry}`;
-          if (!canonical.currentUsers.includes(fullPrefix)) {
-            return {
-              allowed: false,
-              inputPath,
-              resolvedPath,
-              matchedRule: 'other-user-profile',
-              reason: "Access to another Windows user's profile folder is blocked.",
-            };
+    // Runs on the realpath-resolved path so valid 8.3 aliases of the current user
+    // (such as C:\Users\RUNNER~1 on Windows CI) resolve to the real profile first.
+    if (checkOtherUsers) {
+      for (const usersRootNorm of canonical.usersRoots) {
+        if (segments.length > 0 && isSameOrInside(norm, usersRootNorm)) {
+          const rootSegCount = splitSegments(usersRootNorm).length;
+          if (segments.length > rootSegCount) {
+            const userEntry = [...segments.slice(0, rootSegCount + 1)].join('/');
+            const fullPrefix = /^[a-z]:/i.test(usersRootNorm) ? userEntry : `/${userEntry}`;
+            if (!canonical.currentUsers.includes(fullPrefix)) {
+              return {
+                allowed: false,
+                inputPath,
+                resolvedPath,
+                matchedRule: 'other-user-profile',
+                reason: "Access to another Windows user's profile folder is blocked.",
+              };
+            }
           }
         }
       }
@@ -518,13 +523,13 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
     // Check raw normalized path first (catches traversal/aliases before realpath),
     // then resolve symlinks/junctions/8.3 short names via native realpath and re-check.
     const lexicalPath = path.resolve(stripExtendedPrefix(targetPath));
-    const lexicalCheck = checkResolved(targetPath, lexicalPath, action, canonical);
+    const lexicalCheck = checkResolved(targetPath, lexicalPath, action, canonical, false);
     if (!lexicalCheck.allowed) {
       return lexicalCheck;
     }
 
     const resolvedPath = await resolveWithAncestors(lexicalPath, realpathFn);
-    return checkResolved(targetPath, resolvedPath, action, canonical);
+    return checkResolved(targetPath, resolvedPath, action, canonical, true);
   };
 
   const assertPathAllowed = async (targetPath: string, action: PrivacyAction): Promise<string> => {

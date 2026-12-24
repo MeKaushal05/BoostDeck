@@ -189,4 +189,28 @@ describe('privacyGuard', () => {
     ).toBe(false);
     expect((await shortGuard.checkPath(expandedDocs, 'read')).allowed).toBe(false);
   });
+
+  it('allows current user temp paths via Windows 8.3 short username while still blocking other users', async () => {
+    const shortGuard = createPrivacyGuard({
+      env: {
+        USERPROFILE: 'C:\\Users\\runneradmin',
+        LOCALAPPDATA: 'C:\\Users\\runneradmin\\AppData\\Local',
+        APPDATA: 'C:\\Users\\runneradmin\\AppData\\Roaming',
+      },
+      realpathFn: async (p) => p.replace(/^C:\\Users\\RUNNER~1/i, 'C:\\Users\\runneradmin'),
+    });
+
+    const ownTemp = await shortGuard.checkPath(
+      'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\boostdeck\\rules.json',
+      'write',
+    );
+    expect(ownTemp.allowed).toBe(true);
+
+    const otherUser = await shortGuard.checkPath(
+      'C:\\Users\\SomeoneElse\\AppData\\Local\\Temp\\rules.json',
+      'write',
+    );
+    expect(otherUser.allowed).toBe(false);
+    expect(otherUser.matchedRule).toBe('other-user-profile');
+  });
 });
