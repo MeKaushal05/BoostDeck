@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, Archive, Compass, Gamepad2, HardDrive, RotateCcw } from 'lucide-react';
+import { Archive, Compass, Gamepad2, HardDrive, RotateCcw } from 'lucide-react';
 import { WindowChrome, type NavRouteId } from './components/WindowChrome';
 import { CommandPalette } from './components/CommandPalette';
 import { Button } from './components/Primitives';
@@ -11,6 +11,8 @@ import { BackgroundPreview } from './previews/BackgroundPreview';
 import { BackgroundPage } from './pages/BackgroundPage';
 import { CleanPage } from './pages/CleanPage';
 import { CleanPreview } from './previews/CleanPreview';
+import { DiagnosePage } from './pages/DiagnosePage';
+import { DiagnosePreview } from './previews/DiagnosePreview';
 import { FixerPage } from './pages/FixerPage';
 import { FixerPreview } from './previews/FixerPreview';
 import { LibraryPage } from './pages/LibraryPage';
@@ -227,25 +229,17 @@ function AppShell() {
           <Route path="/preview/clean" element={<CleanPreview />} />
           <Route path="/fix" element={<FixerPage onJournalChanged={loadPendingJournal} />} />
           <Route path="/preview/fix" element={<FixerPreview />} />
-          <Route path="/tweaks" element={<TweaksPage onJournalChanged={loadPendingJournal} />} />
           <Route
-            path="/diagnose"
+            path="/tweaks"
             element={
-              <PlaceholderPage
-                title="Diagnose"
-                status="Planned"
-                icon={Activity}
-                summary="PC health check, live sparklines, network diagnostics, and active game connections."
-                scopeNotes={[
-                  'PC Health: game-drive free space, RAM/temps, power plan, Game Mode, startup count, GPU driver & pending Windows Update status (view only).',
-                  'Network: ping, jitter, packet loss to editable hosts, DNS flush, and Winsock reset (with confirm + reboot note).',
-                  'Active server connections for a selected running game (local view only, never saved or sent).',
-                ]}
-                guardrail='Missing sensors display "not available" — no fabricated telemetry.'
-                onGoToBoost={() => handleSelectRoute('boost')}
+              <TweaksPage
+                onJournalChanged={loadPendingJournal}
+                onOpenFixer={() => handleSelectRoute('fix')}
               />
             }
           />
+          <Route path="/diagnose" element={<DiagnosePage />} />
+          <Route path="/preview/diagnose" element={<DiagnosePreview />} />
           <Route
             path="/vault"
             element={

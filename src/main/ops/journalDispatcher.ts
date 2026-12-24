@@ -5,7 +5,7 @@ import type { ExecRunner } from './exec';
 import { revertCompatFixJournalEntry } from './games/fixerEngine';
 import { revertIfeoJournalEntry } from './games/priority';
 import { createJournalStore, type JournalStore } from './journal';
-import { setActivePowerPlan } from './power';
+import { getActivePowerPlan, setActivePowerPlan } from './power';
 import type { PrivacyGuard } from './privacyGuard';
 import {
   revertJournalEntry as revertTweakEntry,
@@ -115,7 +115,34 @@ export async function revertAnyJournalEntry(
       note = outcome.note;
     } else if (entry.kind === 'power') {
       const prev = entry.previous as PowerJournalPrevious;
+      const applied = entry.applied as PowerJournalPrevious | undefined;
       if (prev?.guid) {
+        const live = await getActivePowerPlan(options.exec).catch(() => null);
+        if (live && live.guid.toLowerCase() === prev.guid.toLowerCase()) {
+          await journal.markReverted(entry.id);
+          return {
+            status: 'already-reverted',
+            entryId: entry.id,
+            liveApplied: true,
+            note: `Power plan is already ${prev.name}.`,
+          };
+        }
+        if (
+          !options.force &&
+          live &&
+          applied?.guid &&
+          live.guid.toLowerCase() !== applied.guid.toLowerCase()
+        ) {
+          return {
+            status: 'conflict',
+            entryId: entry.id,
+            tweakName: entry.label,
+            message: 'The active power plan was changed outside BoostDeck. Overwrite it?',
+            currentLabel: live.name,
+            expectedAppliedLabel: applied.name,
+            previousLabel: prev.name,
+          };
+        }
         await setActivePowerPlan(prev.guid, options.exec);
         note = `Restored power plan (${prev.name}).`;
       }

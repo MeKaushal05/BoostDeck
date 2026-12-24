@@ -56,7 +56,7 @@ const CORE_NAV: NavEntry[] = [
   { id: 'clean', label: 'Clean', icon: Trash2 },
   { id: 'fix', label: 'Game Fixer', icon: Wrench },
   { id: 'tweaks', label: 'Tweaks', icon: SlidersHorizontal },
-  { id: 'diagnose', label: 'Diagnose', icon: Activity, statusTag: 'Soon' },
+  { id: 'diagnose', label: 'Diagnose', icon: Activity },
   { id: 'vault', label: 'Vault', icon: Archive, statusTag: 'Soon' },
   { id: 'storage', label: 'Storage', icon: HardDrive, statusTag: 'Soon' },
   { id: 'arcade', label: 'Arcade', icon: Gamepad2, statusTag: 'Soon' },

@@ -71,6 +71,16 @@ const api: BoostDeckApi = {
       ipcRenderer.invoke(IPC_CHANNELS.FIXER_RUN_RECIPE, recipeId, options),
     revertEntry: (entryId) => ipcRenderer.invoke(IPC_CHANNELS.FIXER_REVERT_ENTRY, entryId),
   },
+  diagnose: {
+    getHealth: () => ipcRenderer.invoke(IPC_CHANNELS.DIAG_HEALTH),
+    getNetworkPrefs: () => ipcRenderer.invoke(IPC_CHANNELS.DIAG_GET_NETWORK_PREFS),
+    saveNetworkPrefs: (prefs) => ipcRenderer.invoke(IPC_CHANNELS.DIAG_SAVE_NETWORK_PREFS, prefs),
+    pingHost: (host, count) => ipcRenderer.invoke(IPC_CHANNELS.DIAG_PING_HOST, host, count),
+    openStatusUrl: (url) => ipcRenderer.invoke(IPC_CHANNELS.DIAG_OPEN_STATUS_URL, url),
+    getConnections: (pid) => ipcRenderer.invoke(IPC_CHANNELS.DIAG_GET_CONNECTIONS, pid),
+    flushDns: () => ipcRenderer.invoke(IPC_CHANNELS.DIAG_FLUSH_DNS),
+    resetWinsock: (confirmed) => ipcRenderer.invoke(IPC_CHANNELS.DIAG_RESET_WINSOCK, confirmed),
+  },
   window: {
     minimize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_MINIMIZE),
     toggleMaximize: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_TOGGLE_MAXIMIZE),

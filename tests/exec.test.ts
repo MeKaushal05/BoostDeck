@@ -103,4 +103,31 @@ describe('exec.ts security and dry-run', () => {
       expect(script, key).toContain('PID identity mismatch');
     }
   });
+
+  it('enforces strict fixed arguments for ping.exe, ipconfig.exe, and netsh.exe', async () => {
+    process.env.BOOSTDECK_DRY_RUN = '1';
+
+    await expect(runExec('ping.exe', ['-n', '4', '-w', '1500', '1.1.1.1'])).resolves.toMatchObject({
+      dryRun: true,
+    });
+    await expect(runExec('ping.exe', ['-t', '1.1.1.1'])).rejects.toThrow(ExecSecurityError);
+    await expect(runExec('ping.exe', ['-n', '99', '-w', '1500', '1.1.1.1'])).rejects.toThrow(
+      ExecSecurityError,
+    );
+    await expect(runExec('ping.exe', ['-n', '4', '-w', '1500', '1.1.1.1;whoami'])).rejects.toThrow(
+      ExecSecurityError,
+    );
+
+    await expect(runExec('ipconfig.exe', ['/flushdns'])).resolves.toMatchObject({ dryRun: true });
+    await expect(runExec('ipconfig.exe', ['/all'])).rejects.toThrow(ExecSecurityError);
+    await expect(runExec('ipconfig.exe', ['/release'])).rejects.toThrow(ExecSecurityError);
+
+    await expect(runExec('netsh.exe', ['winsock', 'reset'])).resolves.toMatchObject({
+      dryRun: true,
+    });
+    await expect(runExec('netsh.exe', ['advfirewall', 'reset'])).rejects.toThrow(ExecSecurityError);
+    await expect(runExec('netsh.exe', ['winsock', 'show', 'catalog'])).rejects.toThrow(
+      ExecSecurityError,
+    );
+  });
 });

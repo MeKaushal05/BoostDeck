@@ -368,11 +368,43 @@ export const INTERNAL_POWERSHELL_SCRIPTS = {
     '}',
     '[PSCustomObject]@{ deletedPerf=$deletedPerf; deletedParent=$deletedParent } | ConvertTo-Json -Compress',
   ].join('\n'),
+  getActiveTcpConnections: [
+    '$ErrorActionPreference = "SilentlyContinue"',
+    '$targetPid = [int]$env:BOOSTDECK_TARGET_PID',
+    'if ($targetPid -le 0) { "[]"; exit 0 }',
+    '$conns = @(Get-NetTCPConnection -OwningProcess $targetPid -State Established,Listen -ErrorAction SilentlyContinue | ForEach-Object {',
+    '  [PSCustomObject]@{ localAddress=[string]$_.LocalAddress; localPort=[int]$_.LocalPort; remoteAddress=[string]$_.RemoteAddress; remotePort=[int]$_.RemotePort; state=[string]$_.State }',
+    '})',
+    'ConvertTo-Json -InputObject @($conns) -Compress -Depth 3',
+  ].join('\n'),
+  getHealthTelemetry: [
+    '$ErrorActionPreference = "SilentlyContinue"',
+    '$gpus = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object {',
+    '  $dateStr = $null; if ($_.DriverDate) { try { $dateStr = $_.DriverDate.ToUniversalTime().ToString("o") } catch {} }',
+    '  [PSCustomObject]@{ name=[string]$_.Name; driverVersion=[string]$_.DriverVersion; driverDateIso=$dateStr }',
+    '})',
+    '$tempC = $null',
+    'try {',
+    '  $tz = Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop | Select-Object -First 1',
+    '  if ($tz -and $tz.CurrentTemperature -gt 2000) { $tempC = [math]::Round(($tz.CurrentTemperature / 10.0) - 273.15, 1) }',
+    '} catch { $tempC = $null }',
+    '[PSCustomObject]@{ gpus=$gpus; thermalTempC=$tempC } | ConvertTo-Json -Compress -Depth 4',
+  ].join('\n'),
 } as const;
 
 export type InternalPowerShellScriptKey = keyof typeof INTERNAL_POWERSHELL_SCRIPTS;
 
-const ALLOWED_EXES = new Set(['reg.exe', 'powercfg.exe', 'net.exe', 'powershell.exe']);
+const ALLOWED_EXES = new Set([
+  'reg.exe',
+  'powercfg.exe',
+  'net.exe',
+  'powershell.exe',
+  'ping.exe',
+  'ipconfig.exe',
+  'netsh.exe',
+]);
+const SAFE_HOST_RE =
+  /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*|[0-9a-fA-F:]{2,45})$/;
 const ALLOWED_PS_SCRIPTS = new Set<string>(Object.values(INTERNAL_POWERSHELL_SCRIPTS));
 const SHELL_META_RE = /[;&|><`$\n\r\0]/;
 const ALLOWED_ENV_KEYS = new Set([
@@ -528,6 +560,41 @@ function validateInvocation(command: string, args: readonly string[]): string {
         'powershell.exe may only run registered constant internal scripts.',
         command,
       );
+    }
+  }
+
+  if (normalizedExe === 'ping.exe') {
+    const countOk = args.length === 5 && args[0] === '-n' && /^([1-9]|10)$/.test(args[1]);
+    const timeoutOk =
+      args.length === 5 &&
+      args[2] === '-w' &&
+      /^\d{3,4}$/.test(args[3]) &&
+      Number(args[3]) >= 200 &&
+      Number(args[3]) <= 5000;
+    const host = args[4] ?? '';
+    const hostOk =
+      host.length > 0 &&
+      host.length <= 253 &&
+      !host.startsWith('-') &&
+      !SHELL_META_RE.test(host) &&
+      SAFE_HOST_RE.test(host);
+    if (!countOk || !timeoutOk || !hostOk) {
+      throw new ExecSecurityError(
+        'ping.exe only permits fixed arguments: -n <1..10> -w <200..5000> <host>.',
+        command,
+      );
+    }
+  }
+
+  if (normalizedExe === 'ipconfig.exe') {
+    if (args.length !== 1 || args[0] !== '/flushdns') {
+      throw new ExecSecurityError('ipconfig.exe only permits /flushdns.', command);
+    }
+  }
+
+  if (normalizedExe === 'netsh.exe') {
+    if (args.length !== 2 || args[0] !== 'winsock' || args[1] !== 'reset') {
+      throw new ExecSecurityError('netsh.exe only permits "winsock reset".', command);
     }
   }
 

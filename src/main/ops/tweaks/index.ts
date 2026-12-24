@@ -1,20 +1,32 @@
 import { checkAccountContext } from '../accountCheck';
 import type { ExecRunner } from '../exec';
 import { createJournalStore, type JournalEntry, type JournalStore } from '../journal';
+import { gameBarShortcutTweak } from './gameBarShortcut';
+import { gameDvrTweak } from './gameDvr';
 import { gameModeTweak } from './gameMode';
+import { hagsTweak } from './hags';
 import { pauseNotificationsTweak } from './notifications';
 import { pointerPrecisionTweak } from './pointerPrecision';
+import { powerPlanTweak } from './powerPlanTweak';
 import type { Tweak, TweakId, TweakMeta } from './types';
 
 export type { Tweak, TweakId, TweakMeta, TweakRisk } from './types';
+export { gameBarShortcutTweak } from './gameBarShortcut';
+export { gameDvrTweak } from './gameDvr';
 export { gameModeTweak } from './gameMode';
+export { hagsTweak } from './hags';
 export { pauseNotificationsTweak } from './notifications';
 export { pointerPrecisionTweak } from './pointerPrecision';
+export { powerPlanTweak } from './powerPlanTweak';
 
 const ALL_TWEAKS: readonly Tweak<unknown>[] = [
   gameModeTweak as Tweak<unknown>,
   pointerPrecisionTweak as Tweak<unknown>,
   pauseNotificationsTweak as Tweak<unknown>,
+  gameDvrTweak as Tweak<unknown>,
+  gameBarShortcutTweak as Tweak<unknown>,
+  powerPlanTweak as Tweak<unknown>,
+  hagsTweak as Tweak<unknown>,
 ];
 
 export function getTweakById(id: string): Tweak<unknown> | undefined {
@@ -117,11 +129,23 @@ export async function listTweaks(
 
 export async function applyTweakWithJournal(
   id: TweakId,
-  options: { journal?: JournalStore; exec?: ExecRunner; skipAccountCheck?: boolean } = {},
+  options: {
+    journal?: JournalStore;
+    exec?: ExecRunner;
+    skipAccountCheck?: boolean;
+    isAdmin?: boolean;
+  } = {},
 ): Promise<ApplyTweakResponse> {
   const tweak = getTweakById(id);
   if (!tweak) {
     return { status: 'error', message: `Unknown tweak: ${id}` };
+  }
+
+  if (tweak.meta.needsAdmin && options.isAdmin === false) {
+    return {
+      status: 'error',
+      message: `${tweak.meta.name} requires Administrator rights.`,
+    };
   }
 
   if (!options.skipAccountCheck) {
@@ -136,9 +160,16 @@ export async function applyTweakWithJournal(
 
   const journal = options.journal ?? createJournalStore();
   const detection = await tweak.detect(options.exec);
+  if (!detection.supported) {
+    return { status: 'error', message: `${tweak.meta.name} is not supported on this PC.` };
+  }
   if (detection.applied) {
     return { status: 'already-applied', message: `${tweak.meta.name} is already active.` };
   }
+
+  const resolvedTarget = tweak.resolveTarget
+    ? await tweak.resolveTarget(options.exec)
+    : tweak.targetState;
 
   // Record exact previous snapshot BEFORE modifying Windows.
   const entry = await journal.recordBeforeChange({
@@ -146,7 +177,7 @@ export async function applyTweakWithJournal(
     subjectId: tweak.meta.id,
     label: tweak.meta.name,
     previous: detection.snapshot,
-    applied: tweak.targetState,
+    applied: resolvedTarget,
   });
 
   try {

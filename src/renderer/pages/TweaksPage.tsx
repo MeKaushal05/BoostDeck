@@ -11,18 +11,21 @@ import { Button, Chip, ConfirmDialogCard, RiskChip } from '../components/Primiti
 
 interface TweaksPageProps {
   onJournalChanged?: () => void;
+  onOpenFixer?: () => void;
 }
 
 type ConflictState = Extract<RevertTweakResultDto, { status: 'conflict' }>;
 
-export function TweaksPage({ onJournalChanged }: TweaksPageProps) {
+export function TweaksPage({ onJournalChanged, onOpenFixer }: TweaksPageProps) {
   const [tweaks, setTweaks] = useState<TweakDto[]>([]);
   const [pending, setPending] = useState<JournalPendingDto>({ items: [] });
   const [account, setAccount] = useState<AccountContextDto | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
+  const [riskConfirm, setRiskConfirm] = useState<TweakDto | null>(null);
 
   const refresh = useCallback(async () => {
     const bridge = window.boostdeck;
@@ -63,17 +66,24 @@ export function TweaksPage({ onJournalChanged }: TweaksPageProps) {
       .catch(() => {
         // Keep tweaks readable if account-context probe fails.
       });
+    bridge.app
+      .getElevationStatus()
+      .then((elev) => {
+        if (active) setIsAdmin(elev.isAdmin);
+      })
+      .catch(() => undefined);
 
     return () => {
       active = false;
     };
   }, []);
 
-  const handleApply = async (tweak: TweakDto) => {
+  const executeApply = async (tweak: TweakDto) => {
     const bridge = window.boostdeck;
     if (!bridge) return;
     setBusyId(tweak.meta.id);
     setErrorBanner(null);
+    setRiskConfirm(null);
     try {
       const res = await bridge.tweaks.apply(tweak.meta.id);
       if (res.status === 'applied') {
@@ -90,6 +100,14 @@ export function TweaksPage({ onJournalChanged }: TweaksPageProps) {
     } finally {
       setBusyId(null);
     }
+  };
+
+  const handleApply = async (tweak: TweakDto) => {
+    if (tweak.meta.risk === 'medium' || tweak.meta.risk === 'high') {
+      setRiskConfirm(tweak);
+      return;
+    }
+    await executeApply(tweak);
   };
 
   const handleRevert = async (tweak: TweakDto, entryId: string, force = false) => {
@@ -203,12 +221,15 @@ export function TweaksPage({ onJournalChanged }: TweaksPageProps) {
                       </span>
                       <RiskChip risk={tweak.meta.risk} />
                       <Chip tone={tweak.applied ? 'signal' : 'neutral'}>{tweak.currentLabel}</Chip>
+                      {!tweak.supported && <Chip tone="neutral">Not supported on this PC</Chip>}
+                      {tweak.meta.needsReboot && <Chip tone="warning">Restart required</Chip>}
+                      {tweak.meta.needsAdmin && !isAdmin && <Chip tone="warning">Needs Admin</Chip>}
                       {hasPending && <Chip tone="warning">Pending in journal</Chip>}
                     </div>
                     <p className="mt-1 text-[12px] leading-relaxed text-[var(--muted)]">
                       {tweak.meta.description}
                     </p>
-                    <p className="mt-1 font-mono-num text-[12px] text-[var(--text-secondary)]">
+                    <p className="mt-1 break-all font-mono-num text-[12px] text-[var(--text-secondary)]">
                       {tweak.meta.registryPaths.join(' · ')}
                     </p>
                     {note && (
@@ -232,7 +253,13 @@ export function TweaksPage({ onJournalChanged }: TweaksPageProps) {
                     <Button
                       size="sm"
                       variant={tweak.applied ? 'secondary' : 'primary'}
-                      disabled={busy || tweak.applied || Boolean(account?.mismatch)}
+                      disabled={
+                        busy ||
+                        tweak.applied ||
+                        !tweak.supported ||
+                        (tweak.meta.needsAdmin && !isAdmin) ||
+                        Boolean(account?.mismatch)
+                      }
                       onClick={() => void handleApply(tweak)}
                     >
                       {tweak.applied ? 'Applied' : 'Apply'}
@@ -248,6 +275,40 @@ export function TweaksPage({ onJournalChanged }: TweaksPageProps) {
             )}
           </ul>
         </section>
+
+        {onOpenFixer && (
+          <div className="flex items-center justify-between gap-3 rounded-[6px] border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-[13px]">
+            <span className="text-[var(--text-secondary)]">
+              Looking for per-game fullscreen optimizations or GPU preference? Set them safely per
+              executable in Game Fixer.
+            </span>
+            <Button size="sm" variant="secondary" onClick={onOpenFixer}>
+              Open Game Fixer
+            </Button>
+          </div>
+        )}
+
+        {riskConfirm && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)] p-4">
+            <div className="w-full max-w-[480px]">
+              <ConfirmDialogCard
+                title={`Apply ${riskConfirm.meta.name}?`}
+                risk={riskConfirm.meta.risk === 'high' ? 'high' : 'medium'}
+                summary={riskConfirm.meta.description}
+                changes={[
+                  ...riskConfirm.meta.registryPaths.map((p) => `Key: ${p}`),
+                  ...(riskConfirm.meta.needsReboot
+                    ? ['Requires restarting Windows to take effect.']
+                    : []),
+                  'Previous value is saved to journal.json before changing.',
+                ]}
+                confirmLabel="Apply tweak"
+                onCancel={() => setRiskConfirm(null)}
+                onConfirm={() => void executeApply(riskConfirm)}
+              />
+            </div>
+          </div>
+        )}
 
         {conflict && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)] p-4">

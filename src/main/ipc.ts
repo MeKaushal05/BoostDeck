@@ -22,6 +22,16 @@ import { createBoostEngine, type BoostEngine } from './ops/boost/boostEngine';
 import { executeClean } from './ops/cleaners/cleaner';
 import { createCleanLogStore } from './ops/cleaners/cleanLog';
 import { scanCleaners, type InternalCleanScanSnapshot } from './ops/cleaners/scanner';
+import { gatherPcHealth } from './ops/diagnose/health';
+import {
+  createNetworkPrefsStore,
+  flushDnsCache,
+  getConnectionsForPid,
+  isValidHttpsStatusUrl,
+  pingHost,
+  resetWinsockStack,
+  type NetworkPrefsFile,
+} from './ops/diagnose/network';
 import { detectAllGames } from './ops/games/detectors';
 import { runFixRecipe } from './ops/games/fixerEngine';
 import { ALLOWED_SETTINGS_URIS, loadBundledFixRecipes } from './ops/games/fixerLoader';
@@ -39,7 +49,15 @@ import { revertAllAnyPending, revertAnyJournalEntry } from './ops/journalDispatc
 import { getDefaultPrivacyGuard } from './ops/privacyGuard';
 import { applyTweakWithJournal, listTweaks } from './ops/tweaks';
 
-const VALID_TWEAK_IDS = new Set<string>(['game-mode', 'pointer-precision', 'pause-notifications']);
+const VALID_TWEAK_IDS = new Set<string>([
+  'game-mode',
+  'pointer-precision',
+  'pause-notifications',
+  'hags',
+  'game-dvr',
+  'game-bar-shortcut',
+  'power-plan',
+]);
 const VALID_BG_RULES = new Set<string>([
   'leave',
   'lower_priority',
@@ -177,6 +195,7 @@ export function registerIpcHandlers(
   const boostEngine = options.boostEngine ?? createBoostEngine({ journal, rulesStore });
   const cleanLogStore = createCleanLogStore();
   const gamesStore = createGamesProfileStore();
+  const networkPrefsStore = createNetworkPrefsStore();
   const privacyGuard = getDefaultPrivacyGuard();
   let lastCleanScan: InternalCleanScanSnapshot | null = null;
   let lastDetectedMap = new Map<string, DetectedGame>();
@@ -277,7 +296,8 @@ export function registerIpcHandlers(
     if (typeof id !== 'string' || !VALID_TWEAK_IDS.has(id)) {
       return { status: 'error', message: `Invalid tweak ID: ${String(id)}` };
     }
-    return applyTweakWithJournal(id as TweakIdDto, { journal });
+    const elev = await checkElevationStatus();
+    return applyTweakWithJournal(id as TweakIdDto, { journal, isAdmin: elev.isAdmin });
   });
 
   ipcMain.handle(
@@ -760,6 +780,83 @@ export function registerIpcHandlers(
       return { status: 'error', message: 'Invalid journal entry ID.' };
     }
     return revertAnyJournalEntry(entryId, { journal });
+  });
+
+  // Diagnose IPC handlers
+  ipcMain.handle(IPC_CHANNELS.DIAG_HEALTH, async (event) => {
+    assertTrustedSender(event, getMainWindow);
+    const drives = new Set<string>();
+    for (const g of lastDetectedMap.values()) {
+      if (g.installDir && /^[a-z]:/i.test(g.installDir)) {
+        drives.add(g.installDir.slice(0, 2));
+      }
+    }
+    return gatherPcHealth({ gameDriveLetters: drives });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.DIAG_GET_NETWORK_PREFS, async (event) => {
+    assertTrustedSender(event, getMainWindow);
+    return networkPrefsStore.load();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.DIAG_SAVE_NETWORK_PREFS, async (event, prefs: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (!prefs || typeof prefs !== 'object') {
+      return networkPrefsStore.load();
+    }
+    return networkPrefsStore.save(prefs as NetworkPrefsFile);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.DIAG_PING_HOST, async (event, host: unknown, count?: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (typeof host !== 'string') {
+      return {
+        host: String(host),
+        sent: 0,
+        received: 0,
+        lossPct: 100,
+        minMs: null,
+        avgMs: null,
+        maxMs: null,
+        jitterMs: null,
+        samplesMs: [],
+        error: 'Host must be a string.',
+      };
+    }
+    return pingHost(host, {
+      count: typeof count === 'number' ? count : 4,
+    });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.DIAG_OPEN_STATUS_URL, async (event, url: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (typeof url !== 'string' || !isValidHttpsStatusUrl(url)) {
+      return { ok: false, message: 'Only valid https:// official status URLs are allowed.' };
+    }
+    await shell.openExternal(url.trim());
+    return { ok: true };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.DIAG_GET_CONNECTIONS, async (event, pid: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) {
+      return [];
+    }
+    return getConnectionsForPid(pid);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.DIAG_FLUSH_DNS, async (event) => {
+    assertTrustedSender(event, getMainWindow);
+    return flushDnsCache();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.DIAG_RESET_WINSOCK, async (event, confirmed: unknown) => {
+    assertTrustedSender(event, getMainWindow);
+    const elev = await checkElevationStatus();
+    return resetWinsockStack({
+      confirmed: confirmed === true,
+      isAdmin: elev.isAdmin,
+    });
   });
 
   ipcMain.handle(IPC_CHANNELS.WINDOW_MINIMIZE, (event) => {

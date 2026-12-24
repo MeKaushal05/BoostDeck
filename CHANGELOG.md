@@ -6,6 +6,8 @@ All notable user-facing changes to BoostDeck will be documented here.
 
 ### Added
 
+- Four additional reversible Windows tweaks (7 total): **Hardware-accelerated GPU scheduling** (with reboot and Administrator notice), **Turn off background game recording (GameDVR)**, **Disable controller Game Bar shortcut**, and **High / Ultimate Performance power plan** (fixed Microsoft GUIDs only), plus confirmation dialogs for medium- or high-risk tweaks and a Game Fixer link for per-game fullscreen optimizations
+- Diagnose screen with **PC Health** (drive free space with game-drive badges, RAM/CPU load sparklines respecting `prefers-reduced-motion`, GPU driver version/age, power plan, Game Mode, startup count, and graceful `"Not available on this PC"` sensor handling), **Network & Servers** (editable ping hosts with latency/jitter/packet loss and HTTPS-only official status links), **Active Connections** (local numeric TCP sockets for one selected running process), and **Network Fixers** (Flush DNS and Winsock reset with explicit confirmation warning about VPN/proxy adapters, irreversibility, and restart)
 - Game Library with read-only detectors for Steam, Epic Games, Xbox / Microsoft Store (strictly XboxGames folders or game-marked manifests), EA App, Ubisoft Connect, Roblox, and GOG Galaxy, honest zero-game launcher reporting, manual `.exe` additions, per-game profiles, pin/reorder, hide/unhide, Steam file verification, and standard-user priority launches (launcher URIs or Explorer route, never elevated, never Realtime)
 - High Priority Mode with journaled HKLM IFEO `PerfOptions\CpuPriorityClass` (`Normal = 2`, `High = 3`, `Above normal = 6`), anti-cheat warnings, locked-list and `Debugger` refusal, surgical empty-key cleanup on remove, and opt-in Smart Balance background throttling
 - Game Fixer with validated JSON recipes (`resources/fixes/*.json`) limited strictly to journaled HKCU compatibility flags (`DISABLEDXMAXIMIZEDWINDOWEDMODE`, `HIGHDPIAWARE`), HKCU GPU preferences, Clean's guarded cache deleter (with preview and confirmation), and official `ms-settings:` links, plus step-by-step fix logs and revert buttons
@@ -24,5 +26,5 @@ All notable user-facing changes to BoostDeck will be documented here.
 - Dark and light themes with high-contrast text, chips, and dropdowns (`>= 4.5:1` WCAG AA)
 - `Ctrl+K` command palette to jump between screens and switch themes
 - Settings screen showing live app version, runtime details, and Administrator / Standard user privilege detection
-- Placeholder views for upcoming features (Library, Game Fixer, Diagnose, Vault, Storage, Arcade, and opt-in Discover)
+- Placeholder views for upcoming features (Vault, Storage, Arcade, and opt-in Discover)
 - Documentation for privacy and trust boundaries, safety notes, roadmap, contributing, and security reporting

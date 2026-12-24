@@ -43,6 +43,14 @@ export const IPC_CHANNELS = {
   FIXER_LIST_RECIPES: 'boostdeck:fixer:list-recipes',
   FIXER_RUN_RECIPE: 'boostdeck:fixer:run-recipe',
   FIXER_REVERT_ENTRY: 'boostdeck:fixer:revert-entry',
+  DIAG_HEALTH: 'boostdeck:diag:health',
+  DIAG_GET_NETWORK_PREFS: 'boostdeck:diag:get-network-prefs',
+  DIAG_SAVE_NETWORK_PREFS: 'boostdeck:diag:save-network-prefs',
+  DIAG_PING_HOST: 'boostdeck:diag:ping-host',
+  DIAG_OPEN_STATUS_URL: 'boostdeck:diag:open-status-url',
+  DIAG_GET_CONNECTIONS: 'boostdeck:diag:get-connections',
+  DIAG_FLUSH_DNS: 'boostdeck:diag:flush-dns',
+  DIAG_RESET_WINSOCK: 'boostdeck:diag:reset-winsock',
   WINDOW_MINIMIZE: 'boostdeck:window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'boostdeck:window:toggle-maximize',
   WINDOW_CLOSE: 'boostdeck:window:close',
@@ -73,7 +81,14 @@ export interface AccountContextDto {
   reason?: string;
 }
 
-export type TweakIdDto = 'game-mode' | 'pointer-precision' | 'pause-notifications';
+export type TweakIdDto =
+  | 'game-mode'
+  | 'pointer-precision'
+  | 'pause-notifications'
+  | 'hags'
+  | 'game-dvr'
+  | 'game-bar-shortcut'
+  | 'power-plan';
 
 export interface TweakDto {
   meta: {
@@ -499,6 +514,71 @@ export interface RunFixRecipeResultDto {
   pendingCacheConfirmation: boolean;
 }
 
+export interface DriveHealthDto {
+  mount: string;
+  fsType: string;
+  totalGb: number;
+  freeGb: number;
+  usedPct: number;
+  hasGames: boolean;
+}
+
+export interface GpuHealthDto {
+  name: string;
+  driverVersion: string | null;
+  driverDate: string | null;
+  driverAgeDays: number | null;
+}
+
+export interface PcHealthDto {
+  capturedAt: string;
+  cpuModel: string | null;
+  cpuLoadPct: number | null;
+  cpuTempC: number | null;
+  ramTotalGb: number | null;
+  ramUsedGb: number | null;
+  ramUsedPct: number | null;
+  drives: DriveHealthDto[];
+  gpus: GpuHealthDto[];
+  activePowerPlan: string | null;
+  gameModeLabel: string;
+  startupCount: number | null;
+  sensorNotes: string[];
+}
+
+export interface PingResultDto {
+  host: string;
+  sent: number;
+  received: number;
+  lossPct: number;
+  minMs: number | null;
+  avgMs: number | null;
+  maxMs: number | null;
+  jitterMs: number | null;
+  samplesMs: number[];
+  error?: string;
+}
+
+export interface ServerStatusLinkDto {
+  id: string;
+  name: string;
+  url: string;
+}
+
+export interface NetworkPrefsDto {
+  schemaVersion: 1;
+  pingHosts: string[];
+  statusLinks: ServerStatusLinkDto[];
+}
+
+export interface ActiveConnectionDto {
+  localAddress: string;
+  localPort: number;
+  remoteAddress: string;
+  remotePort: number;
+  state: string;
+}
+
 export interface BoostDeckApi {
   app: {
     getVersion: () => Promise<AppVersionInfo>;
@@ -587,6 +667,16 @@ export interface BoostDeckApi {
       options?: { exePath?: string; confirmCacheDelete?: boolean },
     ) => Promise<RunFixRecipeResultDto>;
     revertEntry: (entryId: string) => Promise<RevertTweakResultDto>;
+  };
+  diagnose: {
+    getHealth: () => Promise<PcHealthDto>;
+    getNetworkPrefs: () => Promise<NetworkPrefsDto>;
+    saveNetworkPrefs: (prefs: NetworkPrefsDto) => Promise<NetworkPrefsDto>;
+    pingHost: (host: string, count?: number) => Promise<PingResultDto>;
+    openStatusUrl: (url: string) => Promise<{ ok: boolean; message?: string }>;
+    getConnections: (pid: number) => Promise<ActiveConnectionDto[]>;
+    flushDns: () => Promise<{ ok: boolean; output: string }>;
+    resetWinsock: (confirmed: boolean) => Promise<{ ok: boolean; output: string }>;
   };
   window: {
     minimize: () => Promise<void>;
