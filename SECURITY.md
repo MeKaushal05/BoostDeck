@@ -28,7 +28,7 @@ By design:
 - **Games and anti-cheat:** never injects into, hooks, attaches to, or reads memory of any game or anti-cheat process
 - **Windows protections:** never disables Windows Defender or Windows Update, never performs registry "cleaning", never installs unsigned drivers or bundled software
 
-The only planned exception to folder blocking is **Vault**, which copies—never deletes—save/config folders explicitly selected by the user for a specific game.
+The only narrow exception to folder blocking is **Vault**, which copies—never deletes—save/config folders explicitly picked by the user, writes backups strictly inside a `BoostDeck Backups` subfolder, never trusts a manifest's source path on restore, and keeps `.ssh`, `.gnupg`, `.1password`, Windows credentials, password managers, `*.kdbx`, browser profiles, messaging apps, and other users' profiles permanently blocked.
 
 ## Security architecture
 

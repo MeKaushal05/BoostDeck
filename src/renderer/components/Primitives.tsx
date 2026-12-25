@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Check, Lock, RotateCcw, ShieldAlert, X } from 'lucide-react';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -229,6 +229,13 @@ export function ConfirmDialogCard({
   onCancel,
   onConfirm,
 }: ConfirmDialogCardProps) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
   return (
     <div className="rounded-[6px] bg-[var(--surface)] p-4 shadow-[var(--shadow-popover)]">
       <div className="flex items-start gap-2.5">

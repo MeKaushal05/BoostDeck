@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BoostDeck — Open-Source Windows Gaming Utility</title>
+    <meta
+      name="description"
+      content="Free, open-source, gaming-focused Windows 10/11 utility with reversible tweaks, background rules, guarded cache cleaning, Vault backups, and diagnostics."
+    />
+    <style>
+      :root {
+        --bg: #0f1113;
+        --surface: #16191c;
+        --raised: #1c2024;
+        --line: #272c31;
+        --text: #e8eaec;
+        --muted: #8a9299;
+        --signal: #c6f432;
+        --signal-ink: #0f1113;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          'Segoe UI',
+          system-ui,
+          -apple-system,
+          sans-serif;
+        line-height: 1.55;
+      }
+      main {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 48px 24px 64px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+      h1 {
+        margin: 40px 0 12px;
+        font-size: 38px;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+      }
+      .lead {
+        margin: 0 0 28px;
+        max-width: 680px;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 40px;
+      }
+      a.btn {
+        display: inline-block;
+        padding: 10px 18px;
+        border-radius: 6px;
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 14px;
+        border: 1px solid var(--line);
+        color: var(--text);
+        background: var(--surface);
+      }
+      a.btn.primary {
+        background: var(--signal);
+        color: var(--signal-ink);
+        border-color: var(--signal);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 14px;
+        margin: 28px 0 40px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 18px;
+      }
+      .card h2 {
+        margin: 0 0 6px;
+        font-size: 15px;
+      }
+      .card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      code,
+      pre {
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      }
+      pre {
+        margin: 12px 0 0;
+        padding: 12px 14px;
+        background: var(--raised);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        overflow-x: auto;
+        font-size: 13px;
+      }
+      footer {
+        margin-top: 48px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 13px;
+      }
+      footer a {
+        color: var(--text);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect
+              x="2.25"
+              y="2.25"
+              width="19.5"
+              height="19.5"
+              rx="4"
+              fill="#1c2024"
+              stroke="#47505a"
+              stroke-width="1.75"
+            />
+            <path d="M6.5 16.5L9.5 16.5L13.25 7.5L10.25 7.5L6.5 16.5Z" fill="#e8eaec" />
+            <path d="M12.25 16.5L15.25 16.5L17.5 11.25L14.5 11.25L12.25 16.5Z" fill="#c6f432" />
+          </svg>
+          BoostDeck
+        </div>
+        <a class="btn" href="https://github.com/MeKaushal05/BoostDeck">Source on GitHub</a>
+      </header>
+
+      <h1>Control your Windows gaming PC without telemetry or magic claims.</h1>
+      <p class="lead">
+        BoostDeck is a free, MIT-licensed desktop utility for Windows 10/11. Every tweak is
+        journaled and reversible, personal files are blocked in code, and FPS gains are described
+        honestly.
+      </p>
+
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/MeKaushal05/BoostDeck/releases/latest">
+          Latest Release (Coming soon)
+        </a>
+        <a
+          class="btn"
+          href="https://github.com/MeKaushal05/BoostDeck/blob/main/docs/PRIVACY-AND-TRUST.md"
+        >
+          Privacy &amp; Trust
+        </a>
+        <a class="btn" href="https://github.com/MeKaushal05/BoostDeck/blob/main/SECURITY.md">
+          Security Policy
+        </a>
+      </div>
+
+      <section class="grid" aria-label="Features">
+        <div class="card">
+          <h2>Boost &amp; Background Control</h2>
+          <p>
+            One-click Boost sessions, per-app rules, StartupApproved toggles, view-only services,
+            and locked protection for system, security, driver, and anti-cheat processes.
+          </p>
+        </div>
+        <div class="card">
+          <h2>Library, Priority &amp; Game Fixer</h2>
+          <p>
+            Read-only launcher detection, non-elevated launches, surgical IFEO PerfOptions priority
+            with anti-cheat warnings, and validated HKCU fix recipes.
+          </p>
+        </div>
+        <div class="card">
+          <h2>Clean, Vault &amp; Diagnose</h2>
+          <p>
+            Allowlisted cache cleanup with mandatory preview, plain-folder SHA-256 save backups,
+            game storage sizing, 7 reversible tweaks, and local diagnostics.
+          </p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Verify checksum &amp; SmartScreen note</h2>
+        <p>
+          Early releases are unsigned, so Windows SmartScreen may warn before launch. Always
+          download from the official GitHub Releases page and verify the SHA-256 checksum:
+        </p>
+        <pre>Get-FileHash .\BoostDeck-Setup-0.1.0-dev.exe -Algorithm SHA256</pre>
+      </section>
+
+      <footer>
+        MIT License · Zero accounts, zero ads, zero telemetry ·
+        <a href="https://github.com/MeKaushal05/BoostDeck">github.com/MeKaushal05/BoostDeck</a>
+      </footer>
+    </main>
+  </body>
+</html>

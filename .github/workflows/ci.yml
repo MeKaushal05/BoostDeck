@@ -35,5 +35,12 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Security audit (production, high+)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Security audit (all deps, report only)
+        continue-on-error: true
+        run: npm audit --audit-level=high
+
       - name: Build production bundles
         run: npm run build

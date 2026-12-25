@@ -1,0 +1,32 @@
+appId: dev.boostdeck.app
+productName: BoostDeck
+copyright: Copyright (c) Kaushal
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: resources/icons
+    to: icons
+    filter:
+      - '**/*'
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: resources/icons/app.ico
+  requestedExecutionLevel: requireAdministrator
+  artifactName: BoostDeck-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: true
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  include: build/installer.nsh
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: BoostDeck
+publish: null

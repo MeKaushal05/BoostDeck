@@ -1,0 +1,120 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+
+      - name: Verify tag matches package.json version
+        id: verify_version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if (-not $tag.StartsWith('v')) {
+            throw "Release tag must start with 'v' (got: $tag)"
+          }
+          $tagVersion = $tag.Substring(1)
+          $pkgVersion = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          if ($tagVersion -ne $pkgVersion) {
+            throw "Tag version ($tagVersion) does not match package.json version ($pkgVersion)."
+          }
+          Write-Output "version=$pkgVersion" >> $env:GITHUB_OUTPUT
+          Write-Output "Verified release version: $pkgVersion"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Security audit (production, high+)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Security audit (all deps, report only)
+        continue-on-error: true
+        run: npm audit --audit-level=high
+
+      - name: Build production bundles
+        run: npm run build
+
+      - name: Package Windows NSIS installer
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Generate SHA-256 checksums
+        id: checksums
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem -Path release -Filter 'BoostDeck-Setup-*.exe' | Select-Object -First 1
+          if (-not $installer) { throw "Installer not found in release/" }
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLower()
+          $line = "$hash  $($installer.Name)"
+          Set-Content -LiteralPath release\SHA256SUMS.txt -Value $line -Encoding ascii
+          Write-Output "installer_path=$($installer.FullName)" >> $env:GITHUB_OUTPUT
+          Write-Output "installer_name=$($installer.Name)" >> $env:GITHUB_OUTPUT
+          Write-Output "installer_sha256=$hash" >> $env:GITHUB_OUTPUT
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: ${{ steps.checksums.outputs.installer_path }}
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $name = "${{ steps.checksums.outputs.installer_name }}"
+          $hash = "${{ steps.checksums.outputs.installer_sha256 }}"
+          $notes = @"
+          ## BoostDeck $tag
+
+          ### Downloads & SHA-256 Checksum
+
+          | File | SHA-256 |
+          | --- | --- |
+          | ``$name`` | ``$hash`` |
+
+          Verify on Windows PowerShell:
+          ````powershell
+          Get-FileHash .\$name -Algorithm SHA256
+          ````
+
+          ### Windows SmartScreen Notice (Unsigned Installer)
+
+          Early releases are unsigned. Windows SmartScreen may show a warning before launch. Only download BoostDeck from the official GitHub Releases page, verify the SHA-256 hash above, and check the attached build provenance attestation.
+
+          ### Honest Expectations
+
+          BoostDeck focuses on control, cleanup, reversible gaming tweaks, and convenience. Actual FPS gains are often modest or situational depending on background load and RAM pressure.
+          "@
+          Set-Content -LiteralPath release\RELEASE_NOTES.md -Value $notes -Encoding utf8
+          gh release create $tag "${{ steps.checksums.outputs.installer_path }}" "release\SHA256SUMS.txt" --title "BoostDeck $tag" --notes-file "release\RELEASE_NOTES.md"

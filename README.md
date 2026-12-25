@@ -27,10 +27,10 @@ _Screenshots use the built-in sample dataset._
 | Game Fixer                   | Readable JSON troubleshooting recipes limited to HKCU compatibility/GPU hints, guarded cache cleanup, and official Windows settings links                                                                | Available            |
 | Tweaks                       | Reversible Windows gaming settings with risk labels and confirmation dialogs for medium- or high-risk changes                                                                                            | Available (7 tweaks) |
 | Diagnose                     | PC health check, live sensor sparklines, ping/jitter/loss checks, official server status links, DNS flush, Winsock reset (confirm + restart), and local-only active game connections                     | Available            |
-| Vault                        | Timestamped zip backups and overwrite-preview restores for game save and config folders you explicitly select                                                                                            | Planned              |
-| Game Storage                 | Disk usage inside installed game folders and uninstall handoff to each launcher                                                                                                                          | Planned              |
-| Arcade                       | Original local-only idle mini game                                                                                                                                                                       | Planned              |
-| Discover                     | Optional, off-by-default feed of new and upcoming games                                                                                                                                                  | Planned              |
+| Vault                        | Plain-folder copy-only backups with per-file SHA-256 manifests inside `BoostDeck Backups`, overwrite-preview restores to a user-picked target, and pre-restore safety copies                             | Available            |
+| Game Storage                 | Disk usage measured strictly inside installed game folders with last-played dates where known and uninstall handoff to Steam or Windows Installed apps                                                   | Available            |
+| Arcade                       | Original local-only idle mini game (_Clockwork Bench_) saved in `%APPDATA%/BoostDeck/arcade.json`                                                                                                        | Available            |
+| Discover                     | Optional, off-by-default static HTTPS JSON feed (`docs/discover-feed.json`, currently empty) shown before any request                                                                                    | Available            |
 
 _Key Windows terms used above:_
 
@@ -54,10 +54,18 @@ First release coming soon. When published, installers and SHA-256 checksums will
 
 ## Safety and privacy summary
 
-- **Personal files are off-limits:** BoostDeck never reads, lists, uploads, or deletes Documents, Desktop, Pictures, Videos, Music, Downloads, OneDrive or other cloud-sync folders, browser profiles/caches/passwords, messaging apps, or email. The only exception is **Vault**, which copies (never deletes) save or config folders you explicitly pick for a game.
+- **Personal files are off-limits:** BoostDeck never reads, lists, uploads, or deletes Documents, Desktop, Pictures, Videos, Music, Downloads, OneDrive or other cloud-sync folders, browser profiles/caches/passwords, messaging apps, or email. The only narrow exception is **Vault**, which copies (never deletes) save or config folders you explicitly pick, writes backups solely inside a `BoostDeck Backups` subfolder, and still permanently blocks `.ssh`, credentials, password managers, browser profiles, and other users' profiles.
 - **No game or anti-cheat interference:** Never injects into, hooks, attaches to, or reads memory of any game or anti-cheat process.
-- **No telemetry:** Settings, rules, profiles, and the change journal stay locally in `%APPDATA%/BoostDeck/`. Network features (update check, ping tests, optional Discover) are opt-in.
+- **No telemetry:** Settings, rules, profiles, and the change journal stay locally in `%APPDATA%/BoostDeck/`. Network features (ping tests, optional Discover static feed) are strictly opt-in.
 - **No destructive scope creep:** Never runs registry "cleaning", driver updaters, Windows Defender/Update disablers, debloat scripts, or overclocking.
+
+### Honest limitations
+
+- FPS gains are often modest or zero; BoostDeck helps most with background clutter, convenience, cleanup, and quick diagnostics.
+- CPU temperature sensors may show `"Not available on this PC"` on laptops/boards without accessible WMI/vendor telemetry.
+- Registry-level IFEO `PerfOptions` priorities can trigger anti-cheat warnings on some games — prefer non-elevated **Launch with priority** for anti-cheat titles.
+- **Winsock reset** (`netsh winsock reset`) cannot be undone by BoostDeck, can break VPN/proxy adapters, and requires a Windows restart.
+- `ipconfig /flushdns`, `HKLM` tweaks, IFEO priority writes, and restore points require Administrator rights.
 
 Read [`docs/PRIVACY-AND-TRUST.md`](docs/PRIVACY-AND-TRUST.md) and [`docs/TESTING-AND-RISKS.md`](docs/TESTING-AND-RISKS.md) for full details.
 

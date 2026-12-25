@@ -6,6 +6,9 @@ All notable user-facing changes to BoostDeck will be documented here.
 
 ### Added
 
+- Windows NSIS packaging (`electron-builder.yml`, `build/installer.nsh`) requesting Administrator rights, with an interactive uninstaller that skips prompts during updates/silent runs, keeps user data in silent mode, offers **Restore everything** first, defaults to keeping `%APPDATA%/BoostDeck`, and never deletes external Vault `BoostDeck Backups` folders
+- GitHub Actions release workflow (`.github/workflows/release.yml`) validating version tag matches `package.json`, running `npm audit`, generating `SHA256SUMS.txt`, attaching build provenance (`actions/attest-build-provenance@v4`), and publishing release notes with checksums and unsigned-SmartScreen instructions
+- Standalone GitHub Pages landing page (`docs/index.html`) and updated `README.md` / `SECURITY.md` with honest limitations, SmartScreen guidance, and SHA-256 verification steps
 - Vault save/config backup tool using copy-only plain folders plus per-file SHA-256 `manifest.json` (no ZIP), strictly scoped inside a `BoostDeck Backups` subfolder, hard-blocking credentials/keys/browsers/messaging apps, requiring a user-picked restore target (never trusting the manifest's source path), showing an overwrite preview, and creating a pre-restore safety copy by default
 - Game Storage screen measuring disk usage strictly inside detected install folders (plus Steam last-played dates where available) and delegating uninstalls to Steam (`steam://uninstall/<appid>`) or Windows Installed apps
 - Expanded Settings screen with **Create restore point now** (reporting real Windows outcomes), persisted minimize-to-tray, auto-boost, Smart suggestions, and opt-in Discover toggles, full change journal viewer with **Restore everything**, and expanded **What BoostDeck never touches** summary
