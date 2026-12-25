@@ -57,9 +57,9 @@ const CORE_NAV: NavEntry[] = [
   { id: 'fix', label: 'Game Fixer', icon: Wrench },
   { id: 'tweaks', label: 'Tweaks', icon: SlidersHorizontal },
   { id: 'diagnose', label: 'Diagnose', icon: Activity },
-  { id: 'vault', label: 'Vault', icon: Archive, statusTag: 'Soon' },
-  { id: 'storage', label: 'Storage', icon: HardDrive, statusTag: 'Soon' },
-  { id: 'arcade', label: 'Arcade', icon: Gamepad2, statusTag: 'Soon' },
+  { id: 'vault', label: 'Vault', icon: Archive },
+  { id: 'storage', label: 'Storage', icon: HardDrive },
+  { id: 'arcade', label: 'Arcade', icon: Gamepad2 },
 ];
 
 interface WindowChromeProps {
@@ -180,7 +180,6 @@ export function WindowChrome({
                       id: 'discover',
                       label: 'Discover',
                       icon: Compass,
-                      statusTag: 'Soon',
                     } as NavEntry,
                   ]
                 : CORE_NAV

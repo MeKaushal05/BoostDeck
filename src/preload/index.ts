@@ -14,7 +14,45 @@ const api: BoostDeckApi = {
   },
   journal: {
     listPending: () => ipcRenderer.invoke(IPC_CHANNELS.JOURNAL_LIST_PENDING),
+    listAll: () => ipcRenderer.invoke(IPC_CHANNELS.JOURNAL_LIST_ALL),
     revertAll: (options) => ipcRenderer.invoke(IPC_CHANNELS.JOURNAL_REVERT_ALL, options),
+  },
+  settings: {
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET),
+    update: (patch) => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_UPDATE, patch),
+    createRestorePoint: (description) =>
+      ipcRenderer.invoke(IPC_CHANNELS.RESTORE_POINT_CREATE, description),
+  },
+  vault: {
+    load: () => ipcRenderer.invoke(IPC_CHANNELS.VAULT_LOAD),
+    pickFolder: (title) => ipcRenderer.invoke(IPC_CHANNELS.VAULT_PICK_FOLDER, title),
+    setDestination: (dirPath) => ipcRenderer.invoke(IPC_CHANNELS.VAULT_SET_DEST, dirPath),
+    addSource: (label, sourcePath) =>
+      ipcRenderer.invoke(IPC_CHANNELS.VAULT_ADD_SOURCE, label, sourcePath),
+    removeSource: (id) => ipcRenderer.invoke(IPC_CHANNELS.VAULT_REMOVE_SOURCE, id),
+    backup: (sourceId) => ipcRenderer.invoke(IPC_CHANNELS.VAULT_BACKUP, sourceId),
+    previewRestore: (backupDir, targetDir) =>
+      ipcRenderer.invoke(IPC_CHANNELS.VAULT_PREVIEW_RESTORE, backupDir, targetDir),
+    executeRestore: (backupDir, targetDir, confirmed, createSafetyCopy) =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.VAULT_EXECUTE_RESTORE,
+        backupDir,
+        targetDir,
+        confirmed,
+        createSafetyCopy,
+      ),
+  },
+  storage: {
+    scan: () => ipcRenderer.invoke(IPC_CHANNELS.STORAGE_SCAN),
+    uninstall: (gameId) => ipcRenderer.invoke(IPC_CHANNELS.STORAGE_UNINSTALL, gameId),
+  },
+  arcade: {
+    load: () => ipcRenderer.invoke(IPC_CHANNELS.ARCADE_LOAD),
+    save: (state) => ipcRenderer.invoke(IPC_CHANNELS.ARCADE_SAVE, state),
+  },
+  discover: {
+    fetchFeed: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.DISCOVER_FETCH, enabled),
+    openUrl: (url) => ipcRenderer.invoke(IPC_CHANNELS.DISCOVER_OPEN_URL, url),
   },
   background: {
     listProcesses: () => ipcRenderer.invoke(IPC_CHANNELS.BG_LIST_PROCESSES),

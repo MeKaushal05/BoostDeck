@@ -13,6 +13,7 @@ import { registerIpcHandlers } from './ipc';
 
 let mainWindow: BrowserWindow | null = null;
 let trayController: BoostTrayController | null = null;
+let isQuitting = false;
 
 function buildCsp(devUrl: string | undefined): string {
   if (devUrl) {
@@ -183,6 +184,9 @@ async function runShellCapture(outDir: string): Promise<void> {
     ['clean', '/clean'],
     ['tweaks', '/tweaks'],
     ['diagnose', '/diagnose'],
+    ['vault', '/vault'],
+    ['storage', '/storage'],
+    ['arcade', '/arcade'],
     ['library', '/library'],
     ['fix', '/fix'],
     ['settings', '/settings'],
@@ -238,7 +242,17 @@ if (!singleInstanceLock) {
       },
     });
 
-    registerIpcHandlers(() => mainWindow, { boostEngine, journal, rulesStore });
+    registerIpcHandlers(() => mainWindow, { boostEngine, journal, rulesStore, settingsStore });
+
+    // Support safe NSIS uninstaller "--restore-and-quit" flow without opening the UI.
+    if (process.argv.includes('--restore-and-quit')) {
+      try {
+        await boostEngine.restoreEverything({ force: false });
+      } finally {
+        app.exit(0);
+      }
+      return;
+    }
 
     const captureDir = !app.isPackaged ? process.env.BOOSTDECK_CAPTURE_DIR : undefined;
     if (captureDir) {
@@ -261,6 +275,18 @@ if (!singleInstanceLock) {
     mainWindow.once('ready-to-show', () => {
       mainWindow?.show();
     });
+    const initialSettings = await settingsStore.load().catch(() => null);
+    let minimizeToTrayPref = initialSettings?.minimizeToTray !== false;
+    mainWindow.on('close', (event) => {
+      if (isQuitting) return;
+      if (trayController && minimizeToTrayPref) {
+        event.preventDefault();
+        mainWindow?.hide();
+        void settingsStore.load().then((s) => {
+          minimizeToTrayPref = s.minimizeToTray;
+        });
+      }
+    });
     mainWindow.on('closed', () => {
       mainWindow = null;
     });
@@ -269,6 +295,7 @@ if (!singleInstanceLock) {
       engine: boostEngine,
       onShowWindow: showMainWindow,
       onQuit: () => {
+        isQuitting = true;
         app.quit();
       },
     });

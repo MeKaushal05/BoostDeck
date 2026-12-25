@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Archive, Compass, Gamepad2, HardDrive, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { WindowChrome, type NavRouteId } from './components/WindowChrome';
 import { CommandPalette } from './components/CommandPalette';
 import { Button } from './components/Primitives';
@@ -9,17 +9,20 @@ import { BoostPreview } from './previews/BoostPreview';
 import { BoostPage } from './pages/BoostPage';
 import { BackgroundPreview } from './previews/BackgroundPreview';
 import { BackgroundPage } from './pages/BackgroundPage';
+import { ArcadePage } from './pages/ArcadePage';
 import { CleanPage } from './pages/CleanPage';
 import { CleanPreview } from './previews/CleanPreview';
 import { DiagnosePage } from './pages/DiagnosePage';
 import { DiagnosePreview } from './previews/DiagnosePreview';
+import { DiscoverPage } from './pages/DiscoverPage';
 import { FixerPage } from './pages/FixerPage';
 import { FixerPreview } from './previews/FixerPreview';
 import { LibraryPage } from './pages/LibraryPage';
 import { LibraryPreview } from './previews/LibraryPreview';
-import { PlaceholderPage } from './pages/PlaceholderPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { StoragePage } from './pages/StoragePage';
 import { TweaksPage } from './pages/TweaksPage';
+import { VaultPage } from './pages/VaultPage';
 import { useAppStore } from './store/useAppStore';
 
 const ROUTE_PATHS: Record<NavRouteId, string> = {
@@ -240,71 +243,17 @@ function AppShell() {
           />
           <Route path="/diagnose" element={<DiagnosePage />} />
           <Route path="/preview/diagnose" element={<DiagnosePreview />} />
-          <Route
-            path="/vault"
-            element={
-              <PlaceholderPage
-                title="Vault"
-                status="Planned"
-                icon={Archive}
-                summary="Back up and restore game saves and configs to timestamped zip archives."
-                scopeNotes={[
-                  'Browse known save/config locations per game and choose your own backup destination.',
-                  'Restore previews exactly which files will be overwritten before proceeding.',
-                ]}
-                guardrail="Vault only copies folders you explicitly select for a specific game — it never deletes source files."
-                onGoToBoost={() => handleSelectRoute('boost')}
-              />
-            }
-          />
-          <Route
-            path="/storage"
-            element={
-              <PlaceholderPage
-                title="Game Storage"
-                status="Planned"
-                icon={HardDrive}
-                summary="Installed game disk usage, last played date where known, and launcher uninstall links."
-                scopeNotes={[
-                  'Inspects size strictly inside detected game install folders.',
-                  'Hands uninstall off to the owning launcher cleanly.',
-                ]}
-                guardrail="Never scans personal folders or outside game installation directories."
-                onGoToBoost={() => handleSelectRoute('boost')}
-              />
-            }
-          />
-          <Route
-            path="/arcade"
-            element={
-              <PlaceholderPage
-                title="Arcade"
-                status="Planned"
-                icon={Gamepad2}
-                summary="Original local-only idle mini game: build your dream rig."
-                scopeNotes={[
-                  'Performance Points earned from using the app, daily goals, achievements, and part shop.',
-                  'All art, names, and progress stay 100% local in %APPDATA%/BoostDeck/ with no leaderboard in v1.',
-                ]}
-                guardrail="Zero network requests, ads, or microtransactions — free forever."
-                onGoToBoost={() => handleSelectRoute('boost')}
-              />
-            }
-          />
+          <Route path="/vault" element={<VaultPage />} />
+          <Route path="/storage" element={<StoragePage />} />
+          <Route path="/arcade" element={<ArcadePage />} />
           <Route
             path="/discover"
             element={
-              <PlaceholderPage
-                title="Discover"
-                status="Planned"
-                icon={Compass}
-                summary="Optional, off-by-default view of new releases and upcoming games."
-                scopeNotes={[
-                  'Hidden from the sidebar by default; toggle visibility in Settings.',
-                  'The only non-diagnostic network feature in BoostDeck.',
-                ]}
-                guardrail="No process names, game library data, or playtime are ever sent over the network."
-                onGoToBoost={() => handleSelectRoute('boost')}
+              <DiscoverPage
+                onDisable={() => {
+                  setShowDiscover(false);
+                  handleSelectRoute('boost');
+                }}
               />
             }
           />
@@ -320,6 +269,7 @@ function AppShell() {
                 elevation={elevation}
                 onRefreshIpc={loadIpcInfo}
                 onOpenDesignSystem={() => handleSelectRoute('design-system')}
+                onJournalChanged={loadPendingJournal}
               />
             }
           />

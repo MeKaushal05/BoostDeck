@@ -7,8 +7,12 @@ export type PrivacyAction = 'read' | 'list' | 'copy' | 'move' | 'write' | 'delet
 export interface PrivacyGuardOptions {
   env?: Partial<Record<'USERPROFILE' | 'LOCALAPPDATA' | 'APPDATA' | 'HOME' | 'PUBLIC', string>>;
   extraDeniedRoots?: readonly string[];
-  /** Vault-only exception: exact source folders explicitly chosen by the user for copy only. */
+  /** Vault-only exception: exact source folders explicitly chosen by the user (list/read/copy only, never delete). */
   vaultApprovedSources?: readonly string[];
+  /** Vault-only exception: user-picked backup destinations; access is strictly scoped to `<dest>/BoostDeck Backups`. */
+  vaultApprovedDestinations?: readonly string[];
+  /** Vault-only exception: explicit user-picked restore destination (list/read/write only, never delete). */
+  vaultApprovedRestoreTargets?: readonly string[];
   /** Optional realpath override for deterministic unit testing. */
   realpathFn?: (targetPath: string) => Promise<string>;
 }
@@ -348,6 +352,16 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
   const vaultAllowedLexical = (options.vaultApprovedSources ?? []).map((p) =>
     normalizeForCompare(p),
   );
+  const vaultDestLexical = (options.vaultApprovedDestinations ?? []).map((p) => {
+    const resolved = path.resolve(p);
+    const tail = path.basename(resolved).toLowerCase();
+    const scoped =
+      tail === 'boostdeck backups' ? resolved : path.join(resolved, 'BoostDeck Backups');
+    return normalizeForCompare(scoped);
+  });
+  const vaultRestoreLexical = (options.vaultApprovedRestoreTargets ?? []).map((p) =>
+    normalizeForCompare(p),
+  );
 
   // Canonicalize configured roots once via native realpath so Windows 8.3 short paths
   // (e.g., C:\Users\RUNNER~1 vs C:\Users\runneradmin) match resolved junction/symlink targets.
@@ -356,6 +370,8 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
     usersRoots: string[];
     currentUsers: string[];
     vaultAllowed: string[];
+    vaultDests: string[];
+    vaultRestores: string[];
   }> | null = null;
 
   const getCanonical = () => {
@@ -386,11 +402,21 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
         for (const v of vaultAllowedLexical) {
           vaultSet.add(normalizeForCompare(await resolveWithAncestors(v, realpathFn)));
         }
+        const destSet = new Set<string>(vaultDestLexical);
+        for (const d of vaultDestLexical) {
+          destSet.add(normalizeForCompare(await resolveWithAncestors(d, realpathFn)));
+        }
+        const restoreSet = new Set<string>(vaultRestoreLexical);
+        for (const r of vaultRestoreLexical) {
+          restoreSet.add(normalizeForCompare(await resolveWithAncestors(r, realpathFn)));
+        }
         return {
           rules: [...denyRules, ...extraRules],
           usersRoots,
           currentUsers,
           vaultAllowed: [...vaultSet],
+          vaultDests: [...destSet],
+          vaultRestores: [...restoreSet],
         };
       })();
     }
@@ -406,13 +432,15 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
       usersRoots: string[];
       currentUsers: string[];
       vaultAllowed: string[];
+      vaultDests: string[];
+      vaultRestores: string[];
     },
     checkOtherUsers: boolean,
   ): PrivacyCheckResult => {
     const norm = normalizeForCompare(resolvedPath);
     const segments = splitSegments(norm);
 
-    // Block KeePass database files anywhere.
+    // Block KeePass database files anywhere (cannot be overridden by Vault).
     if (norm.endsWith('.kdbx')) {
       return {
         allowed: false,
@@ -423,14 +451,7 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
       };
     }
 
-    // Vault copy-only exception for exact user-approved source folders.
-    if (action === 'copy' && canonical.vaultAllowed.some((root) => isSameOrInside(norm, root))) {
-      return { allowed: true, inputPath, resolvedPath };
-    }
-
-    // Block other users' profiles (e.g., C:\Users\SomeoneElse\...).
-    // Runs on the realpath-resolved path so valid 8.3 aliases of the current user
-    // (such as C:\Users\RUNNER~1 on Windows CI) resolve to the real profile first.
+    // Block other users' profiles (cannot be overridden by Vault).
     if (checkOtherUsers) {
       for (const usersRootNorm of canonical.usersRoots) {
         if (segments.length > 0 && isSameOrInside(norm, usersRootNorm)) {
@@ -452,7 +473,63 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
       }
     }
 
-    // Direct denylist roots (both lexical and canonical long-path resolved).
+    // Hard-denied sensitive segments (cannot be overridden by Vault).
+    for (const seg of segments) {
+      if (seg === '.ssh' || seg === '.gnupg' || seg === '.1password') {
+        return {
+          allowed: false,
+          inputPath,
+          resolvedPath,
+          matchedRule: `sensitive:${seg}`,
+          reason: `Sensitive folder (${seg}) is protected and cannot be accessed.`,
+        };
+      }
+    }
+
+    // Hard-denied credential, browser, messaging, and secret rules (cannot be overridden by Vault).
+    for (const rule of canonical.rules) {
+      if (
+        (rule.id === 'credentials' ||
+          rule.id === 'browser-data' ||
+          rule.id === 'messaging-data' ||
+          rule.id.startsWith('sensitive:')) &&
+        isSameOrInside(norm, rule.root)
+      ) {
+        return {
+          allowed: false,
+          inputPath,
+          resolvedPath,
+          matchedRule: rule.id,
+          reason: `${rule.label} is protected and cannot be accessed.`,
+        };
+      }
+    }
+
+    // Vault copy/list/read-only exception for exact user-approved source folders.
+    if (
+      (action === 'copy' || action === 'read' || action === 'list') &&
+      canonical.vaultAllowed.some((root) => isSameOrInside(norm, root))
+    ) {
+      return { allowed: true, inputPath, resolvedPath };
+    }
+
+    // Vault backup destination exception strictly scoped inside `<dest>/BoostDeck Backups`.
+    if (
+      (action === 'write' || action === 'read' || action === 'list' || action === 'copy') &&
+      canonical.vaultDests.some((root) => isSameOrInside(norm, root))
+    ) {
+      return { allowed: true, inputPath, resolvedPath };
+    }
+
+    // Vault restore target exception (write/read/list only — never delete).
+    if (
+      (action === 'write' || action === 'read' || action === 'list') &&
+      canonical.vaultRestores.some((root) => isSameOrInside(norm, root))
+    ) {
+      return { allowed: true, inputPath, resolvedPath };
+    }
+
+    // Direct denylist roots (personal folders, cloud-sync, custom denied).
     for (const rule of canonical.rules) {
       if (isSameOrInside(norm, rule.root)) {
         return {
@@ -465,17 +542,8 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
       }
     }
 
-    // Segment-level guards (OneDrive - OrgName, .ssh, .gnupg, cloud roots, 8.3 aliases).
+    // Segment-level guards (OneDrive - OrgName, cloud roots, 8.3 aliases).
     for (const seg of segments) {
-      if (seg === '.ssh' || seg === '.gnupg' || seg === '.1password') {
-        return {
-          allowed: false,
-          inputPath,
-          resolvedPath,
-          matchedRule: `sensitive:${seg}`,
-          reason: `Sensitive folder (${seg}) is protected and cannot be accessed.`,
-        };
-      }
       if (
         seg === 'onedrive' ||
         seg.startsWith('onedrive - ') ||

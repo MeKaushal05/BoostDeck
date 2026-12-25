@@ -6,7 +6,25 @@ export const IPC_CHANNELS = {
   TWEAKS_APPLY: 'boostdeck:tweaks:apply',
   TWEAKS_REVERT: 'boostdeck:tweaks:revert',
   JOURNAL_LIST_PENDING: 'boostdeck:journal:list-pending',
+  JOURNAL_LIST_ALL: 'boostdeck:journal:list-all',
   JOURNAL_REVERT_ALL: 'boostdeck:journal:revert-all',
+  SETTINGS_GET: 'boostdeck:settings:get',
+  SETTINGS_UPDATE: 'boostdeck:settings:update',
+  RESTORE_POINT_CREATE: 'boostdeck:restorepoint:create',
+  VAULT_LOAD: 'boostdeck:vault:load',
+  VAULT_PICK_FOLDER: 'boostdeck:vault:pick-folder',
+  VAULT_SET_DEST: 'boostdeck:vault:set-dest',
+  VAULT_ADD_SOURCE: 'boostdeck:vault:add-source',
+  VAULT_REMOVE_SOURCE: 'boostdeck:vault:remove-source',
+  VAULT_BACKUP: 'boostdeck:vault:backup',
+  VAULT_PREVIEW_RESTORE: 'boostdeck:vault:preview-restore',
+  VAULT_EXECUTE_RESTORE: 'boostdeck:vault:execute-restore',
+  STORAGE_SCAN: 'boostdeck:storage:scan',
+  STORAGE_UNINSTALL: 'boostdeck:storage:uninstall',
+  ARCADE_LOAD: 'boostdeck:arcade:load',
+  ARCADE_SAVE: 'boostdeck:arcade:save',
+  DISCOVER_FETCH: 'boostdeck:discover:fetch',
+  DISCOVER_OPEN_URL: 'boostdeck:discover:open-url',
   BG_LIST_PROCESSES: 'boostdeck:bg:list-processes',
   BG_GET_RULES: 'boostdeck:bg:get-rules',
   BG_SET_RULE: 'boostdeck:bg:set-rule',
@@ -119,6 +137,103 @@ export interface PendingJournalItemDto {
 export interface JournalPendingDto {
   items: PendingJournalItemDto[];
   recoveredFromCorruptFile?: string;
+}
+
+export interface JournalAllItemDto {
+  id: string;
+  kind: string;
+  subjectId: string;
+  label: string;
+  timestamp: string;
+  status: 'pending' | 'reverted' | 'failed' | 'expired';
+  revertedAt?: string;
+  expiredReason?: string;
+  lastError?: string;
+}
+
+export interface RestorePointResultDto {
+  status:
+    'created' | 'dry-run' | 'needs-admin' | 'protection-disabled' | 'frequency-limited' | 'failed';
+  description: string;
+  message: string;
+  detail?: string;
+}
+
+export interface VaultBackupSummaryDto {
+  backupId: string;
+  label: string;
+  backupDir: string;
+  createdAt: string;
+  sourceHint: string;
+  fileCount: number;
+  totalBytes: number;
+  inCloudFolder: boolean;
+}
+
+export interface VaultStoreDto {
+  schemaVersion: 1;
+  destinationRoot: string | null;
+  savedSources: Array<{ id: string; label: string; sourcePath: string }>;
+  backups: VaultBackupSummaryDto[];
+}
+
+export interface VaultRestorePreviewItemDto {
+  relativePath: string;
+  status: 'new' | 'overwrite' | 'missing-in-backup' | 'checksum-mismatch';
+  backupSize: number;
+  existingSize?: number;
+  sha256: string;
+}
+
+export interface VaultRestorePreviewDto {
+  backupId: string;
+  backupDir: string;
+  targetDir: string;
+  items: VaultRestorePreviewItemDto[];
+  newCount: number;
+  overwriteCount: number;
+  invalidCount: number;
+  totalBytes: number;
+  canRestore: boolean;
+  cloudWarning?: string;
+}
+
+export interface GameStorageEntryDto {
+  id: string;
+  name: string;
+  launcher: GameLauncherIdDto;
+  installDir: string;
+  sizeBytes: number;
+  fileCount: number;
+  skippedCount: number;
+  lastPlayedIso: string | null;
+  uninstallUri: string | null;
+  uninstallMethod: 'steam-uri' | 'windows-apps';
+}
+
+export interface ArcadeSaveStateDto {
+  schemaVersion: 1;
+  credits: number;
+  totalEarned: number;
+  tuneClicks: number;
+  parts: Record<string, number>;
+  dailyDate: string;
+  dailyTunes: number;
+  achievements: string[];
+}
+
+export interface DiscoverEntryDto {
+  id: string;
+  title: string;
+  summary: string;
+  releaseDate: string;
+  url: string;
+}
+
+export interface DiscoverFeedDto {
+  schemaVersion: 1;
+  updatedAt: string;
+  entries: DiscoverEntryDto[];
 }
 
 export type ApplyTweakResultDto =
@@ -592,7 +707,54 @@ export interface BoostDeckApi {
   };
   journal: {
     listPending: () => Promise<JournalPendingDto>;
+    listAll: () => Promise<{ items: JournalAllItemDto[]; recoveredFromCorruptFile?: string }>;
     revertAll: (options?: { force?: boolean }) => Promise<RevertAllResultDto>;
+  };
+  settings: {
+    get: () => Promise<BoostSettingsDto>;
+    update: (patch: Partial<Omit<BoostSettingsDto, 'schemaVersion'>>) => Promise<BoostSettingsDto>;
+    createRestorePoint: (description?: string) => Promise<RestorePointResultDto>;
+  };
+  vault: {
+    load: () => Promise<VaultStoreDto>;
+    pickFolder: (title?: string) => Promise<string | null>;
+    setDestination: (
+      dirPath: string,
+    ) => Promise<{ ok: boolean; message?: string; store: VaultStoreDto }>;
+    addSource: (
+      label: string,
+      sourcePath: string,
+    ) => Promise<{ ok: boolean; message?: string; store: VaultStoreDto }>;
+    removeSource: (id: string) => Promise<VaultStoreDto>;
+    backup: (
+      sourceId: string,
+    ) => Promise<{ ok: boolean; message: string; cloudWarning?: string; store: VaultStoreDto }>;
+    previewRestore: (
+      backupDir: string,
+      targetDir: string,
+    ) => Promise<{ ok: boolean; preview?: VaultRestorePreviewDto; message?: string }>;
+    executeRestore: (
+      backupDir: string,
+      targetDir: string,
+      confirmed: boolean,
+      createSafetyCopy?: boolean,
+    ) => Promise<{ ok: boolean; message: string; store: VaultStoreDto }>;
+  };
+  storage: {
+    scan: () => Promise<GameStorageEntryDto[]>;
+    uninstall: (gameId: string) => Promise<{ ok: boolean; message: string }>;
+  };
+  arcade: {
+    load: () => Promise<ArcadeSaveStateDto>;
+    save: (state: ArcadeSaveStateDto) => Promise<ArcadeSaveStateDto>;
+  };
+  discover: {
+    fetchFeed: (
+      enabled: boolean,
+    ) => Promise<
+      { status: 'ok'; feed: DiscoverFeedDto } | { status: 'disabled' | 'error'; message: string }
+    >;
+    openUrl: (url: string) => Promise<{ ok: boolean; message?: string }>;
   };
   background: {
     listProcesses: () => Promise<RunningProcessDto[]>;

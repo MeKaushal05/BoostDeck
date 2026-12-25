@@ -32,6 +32,7 @@ export const ALLOWED_SETTINGS_URIS: ReadonlySet<string> = new Set([
   'ms-settings:gaming-gamemode',
   'ms-settings:gaming-gamebar',
   'ms-settings:network-status',
+  'ms-settings:appsfeatures',
 ]);
 
 export type FixActionCompat = {

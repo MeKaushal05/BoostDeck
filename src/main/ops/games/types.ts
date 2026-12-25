@@ -139,6 +139,7 @@ export function pickLikelyGameExe(
 export const ALLOWED_LAUNCHER_URI_RES: readonly RegExp[] = [
   /^steam:\/\/rungameid\/\d+$/i,
   /^steam:\/\/validate\/\d+$/i,
+  /^steam:\/\/uninstall\/\d+$/i,
   /^com\.epicgames\.launcher:\/\/apps\/[A-Za-z0-9._:%-]+(?:\?action=launch&silent=true)?$/i,
   /^shell:AppsFolder\\[A-Za-z0-9._-]+![A-Za-z0-9._-]+$/i,
   /^uplay:\/\/launch\/\d+\/\d+$/i,
