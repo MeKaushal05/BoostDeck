@@ -33,6 +33,45 @@ export interface SettingsStore {
   load(): Promise<BoostSettingsDto>;
   update(patch: Partial<Omit<BoostSettingsDto, 'schemaVersion'>>): Promise<BoostSettingsDto>;
   updateChecklist(patch: Partial<BoostChecklistPrefsDto>): Promise<BoostSettingsDto>;
+  subscribe(listener: (settings: BoostSettingsDto) => void): () => void;
+}
+
+const POWER_GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function sanitizeChecklist(
+  current: BoostChecklistPrefsDto,
+  raw: Partial<BoostChecklistPrefsDto> | undefined,
+): BoostChecklistPrefsDto {
+  if (!raw || typeof raw !== 'object') return current;
+  return {
+    powerPlan: typeof raw.powerPlan === 'boolean' ? raw.powerPlan : current.powerPlan,
+    preferredPowerPlanGuid:
+      raw.preferredPowerPlanGuid === null
+        ? null
+        : typeof raw.preferredPowerPlanGuid === 'string' &&
+            POWER_GUID_RE.test(raw.preferredPowerPlanGuid.trim())
+          ? raw.preferredPowerPlanGuid.trim().toLowerCase()
+          : current.preferredPowerPlanGuid,
+    gameMode: typeof raw.gameMode === 'boolean' ? raw.gameMode : current.gameMode,
+    pauseNotifications:
+      typeof raw.pauseNotifications === 'boolean'
+        ? raw.pauseNotifications
+        : current.pauseNotifications,
+    trimMemory: typeof raw.trimMemory === 'boolean' ? raw.trimMemory : current.trimMemory,
+    trimMemoryExes: Array.isArray(raw.trimMemoryExes)
+      ? [
+          ...new Set(
+            raw.trimMemoryExes
+              .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+              .map((x) => x.trim().toLowerCase().slice(0, 80)),
+          ),
+        ].slice(0, 64)
+      : current.trimMemoryExes,
+    applyBackgroundRules:
+      typeof raw.applyBackgroundRules === 'boolean'
+        ? raw.applyBackgroundRules
+        : current.applyBackgroundRules,
+  };
 }
 
 export function createSettingsStore(
@@ -40,6 +79,7 @@ export function createSettingsStore(
 ): SettingsStore {
   const filePath = options.filePath ?? getDefaultSettingsPath();
   const guard = options.guard ?? getDefaultPrivacyGuard();
+  const listeners = new Set<(settings: BoostSettingsDto) => void>();
 
   const load = async (): Promise<BoostSettingsDto> => {
     try {
@@ -48,35 +88,7 @@ export function createSettingsStore(
       const checklist: Partial<BoostChecklistPrefsDto> = parsed.checklist ?? {};
       return {
         schemaVersion: 1,
-        checklist: {
-          powerPlan:
-            typeof checklist.powerPlan === 'boolean'
-              ? checklist.powerPlan
-              : DEFAULT_CHECKLIST_PREFS.powerPlan,
-          preferredPowerPlanGuid:
-            typeof checklist.preferredPowerPlanGuid === 'string'
-              ? checklist.preferredPowerPlanGuid
-              : null,
-          gameMode:
-            typeof checklist.gameMode === 'boolean'
-              ? checklist.gameMode
-              : DEFAULT_CHECKLIST_PREFS.gameMode,
-          pauseNotifications:
-            typeof checklist.pauseNotifications === 'boolean'
-              ? checklist.pauseNotifications
-              : DEFAULT_CHECKLIST_PREFS.pauseNotifications,
-          trimMemory:
-            typeof checklist.trimMemory === 'boolean'
-              ? checklist.trimMemory
-              : DEFAULT_CHECKLIST_PREFS.trimMemory,
-          trimMemoryExes: Array.isArray(checklist.trimMemoryExes)
-            ? checklist.trimMemoryExes.filter((x): x is string => typeof x === 'string')
-            : [],
-          applyBackgroundRules:
-            typeof checklist.applyBackgroundRules === 'boolean'
-              ? checklist.applyBackgroundRules
-              : DEFAULT_CHECKLIST_PREFS.applyBackgroundRules,
-        },
+        checklist: sanitizeChecklist({ ...DEFAULT_CHECKLIST_PREFS, trimMemoryExes: [] }, checklist),
         autoBoostEnabled: parsed.autoBoostEnabled === true,
         smartSuggestionsEnabled: parsed.smartSuggestionsEnabled === true,
         minimizeToTray: parsed.minimizeToTray !== false,
@@ -93,16 +105,30 @@ export function createSettingsStore(
     await guard.writeFile(filePath, JSON.stringify(settings, null, 2) + '\n', {
       ensureParentDir: true,
     });
+    for (const listener of listeners) {
+      try {
+        listener(settings);
+      } catch {
+        // Ignore listener errors so settings save always succeeds.
+      }
+    }
     return settings;
   };
 
   const update: SettingsStore['update'] = async (patch) => {
     const current = await load();
+    const raw = (patch ?? {}) as Partial<Omit<BoostSettingsDto, 'schemaVersion'>>;
     return save({
-      ...current,
-      ...patch,
       schemaVersion: 1,
-      checklist: patch.checklist ? { ...current.checklist, ...patch.checklist } : current.checklist,
+      checklist: sanitizeChecklist(current.checklist, raw.checklist),
+      autoBoostEnabled:
+        typeof raw.autoBoostEnabled === 'boolean' ? raw.autoBoostEnabled : current.autoBoostEnabled,
+      smartSuggestionsEnabled:
+        typeof raw.smartSuggestionsEnabled === 'boolean'
+          ? raw.smartSuggestionsEnabled
+          : current.smartSuggestionsEnabled,
+      minimizeToTray:
+        typeof raw.minimizeToTray === 'boolean' ? raw.minimizeToTray : current.minimizeToTray,
     });
   };
 
@@ -110,12 +136,14 @@ export function createSettingsStore(
     const current = await load();
     return save({
       ...current,
-      checklist: {
-        ...current.checklist,
-        ...patch,
-      },
+      checklist: sanitizeChecklist(current.checklist, patch),
     });
   };
 
-  return { filePath, load, update, updateChecklist };
+  const subscribe: SettingsStore['subscribe'] = (listener) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+
+  return { filePath, load, update, updateChecklist, subscribe };
 }

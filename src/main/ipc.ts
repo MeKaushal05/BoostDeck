@@ -84,7 +84,12 @@ function assertTrustedSender(
   getMainWindow: () => BrowserWindow | null,
 ): BrowserWindow {
   const win = getMainWindow();
-  if (!win || win.isDestroyed() || event.sender.id !== win.webContents.id) {
+  if (
+    !win ||
+    win.isDestroyed() ||
+    event.sender.id !== win.webContents.id ||
+    (event.senderFrame && event.senderFrame !== win.webContents.mainFrame)
+  ) {
     throw new Error('Rejected IPC call from untrusted sender.');
   }
   return win;
@@ -467,6 +472,9 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.VAULT_REMOVE_SOURCE, async (event, id: unknown) => {
     assertTrustedSender(event, getMainWindow);
     const current = await vaultStore.load();
+    if (typeof id !== 'string' || !id.trim()) {
+      return current;
+    }
     return vaultStore.save({
       ...current,
       savedSources: current.savedSources.filter((s) => s.id !== id),
@@ -476,6 +484,9 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC_CHANNELS.VAULT_BACKUP, async (event, sourceId: unknown) => {
     assertTrustedSender(event, getMainWindow);
     const current = await vaultStore.load();
+    if (typeof sourceId !== 'string' || !sourceId.trim()) {
+      return { ok: false, message: 'Invalid backup source ID.', store: current };
+    }
     if (!current.destinationRoot) {
       return { ok: false, message: 'Pick a backup destination folder first.', store: current };
     }
@@ -626,7 +637,10 @@ export function registerIpcHandlers(
       force: options?.force === true,
     });
     if (result.conflicts.length === 0 && result.failed.length === 0) {
-      await boostEngine.restoreEverything({ force: options?.force === true });
+      await boostEngine.restoreEverything({
+        force: options?.force === true,
+        skipJournalRevert: true,
+      });
     }
     return result;
   });

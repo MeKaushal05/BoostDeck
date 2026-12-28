@@ -1,4 +1,4 @@
-import { BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, shell } from 'electron';
 import path from 'node:path';
 import { IPC_CHANNELS } from '@shared/ipc';
 
@@ -9,6 +9,20 @@ export interface WindowBoundsOptions {
   paintWhenInitiallyHidden?: boolean;
 }
 
+function isSafeHttpsUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === 'https:' &&
+      Boolean(parsed.hostname) &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function createMainWindow(options: WindowBoundsOptions = {}): BrowserWindow {
   const win = new BrowserWindow({
     width: options.width ?? 1100,
@@ -17,7 +31,7 @@ export function createMainWindow(options: WindowBoundsOptions = {}): BrowserWind
     minHeight: 620,
     frame: false,
     show: options.show ?? false,
-    paintWhenInitiallyHidden: options.paintWhenInitiallyHidden ?? false,
+    paintWhenInitiallyHidden: options.paintWhenInitiallyHidden ?? true,
     backgroundColor: '#0F1113',
     title: 'BoostDeck',
     webPreferences: {
@@ -27,7 +41,7 @@ export function createMainWindow(options: WindowBoundsOptions = {}): BrowserWind
       sandbox: true,
       webSecurity: true,
       spellcheck: false,
-      devTools: true,
+      devTools: !app.isPackaged,
     },
   });
 
@@ -54,11 +68,17 @@ export function createMainWindow(options: WindowBoundsOptions = {}): BrowserWind
 
   // Deny popup windows; never load remote content inside the app window.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) {
+    if (isSafeHttpsUrl(url)) {
       void shell.openExternal(url);
     }
     return { action: 'deny' };
   });
+
+  const emitVisibility = (visible: boolean) => {
+    if (!win.isDestroyed()) {
+      win.webContents.send(IPC_CHANNELS.WINDOW_VISIBILITY_CHANGED, visible);
+    }
+  };
 
   win.on('maximize', () => {
     if (!win.isDestroyed()) {
@@ -71,6 +91,11 @@ export function createMainWindow(options: WindowBoundsOptions = {}): BrowserWind
       win.webContents.send(IPC_CHANNELS.WINDOW_MAXIMIZED_CHANGED, false);
     }
   });
+
+  win.on('minimize', () => emitVisibility(false));
+  win.on('hide', () => emitVisibility(false));
+  win.on('restore', () => emitVisibility(true));
+  win.on('show', () => emitVisibility(!win.isMinimized()));
 
   return win;
 }

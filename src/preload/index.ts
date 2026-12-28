@@ -133,6 +133,15 @@ const api: BoostDeckApi = {
         ipcRenderer.removeListener(IPC_CHANNELS.WINDOW_MAXIMIZED_CHANGED, wrapped);
       };
     },
+    onVisibilityChanged: (listener) => {
+      const wrapped = (_event: IpcRendererEvent, visible: boolean) => {
+        listener(Boolean(visible));
+      };
+      ipcRenderer.on(IPC_CHANNELS.WINDOW_VISIBILITY_CHANGED, wrapped);
+      return () => {
+        ipcRenderer.removeListener(IPC_CHANNELS.WINDOW_VISIBILITY_CHANGED, wrapped);
+      };
+    },
   },
 };
 

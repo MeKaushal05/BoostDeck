@@ -147,7 +147,10 @@ export interface BoostEngine {
     trigger?: 'manual' | 'auto-game',
     triggerGameExe?: string,
   ): Promise<BoostApplyResultDto>;
-  restoreEverything(options?: { force?: boolean }): Promise<BoostRestoreResultDto>;
+  restoreEverything(options?: {
+    force?: boolean;
+    skipJournalRevert?: boolean;
+  }): Promise<BoostRestoreResultDto>;
   updateSettings(patch: Partial<Omit<BoostSettingsDto, 'schemaVersion'>>): Promise<BoostStatusDto>;
   updateChecklist(patch: Partial<BoostChecklistPrefsDto>): Promise<BoostStatusDto>;
 }
@@ -562,13 +565,15 @@ export function createBoostEngine(deps: BoostEngineDeps = {}): BoostEngine {
       }
     }
 
-    const revertResult = await revertAllAnyPending({
-      journal,
-      exec: deps.exec,
-      guard,
-      force: options.force,
-      skipAccountCheck: true,
-    });
+    const revertResult = options.skipJournalRevert
+      ? { reverted: [], conflicts: [], failed: [] }
+      : await revertAllAnyPending({
+          journal,
+          exec: deps.exec,
+          guard,
+          force: options.force,
+          skipAccountCheck: true,
+        });
 
     if (revertResult.conflicts.length === 0 && revertResult.failed.length === 0) {
       await writeSessionFile(null);

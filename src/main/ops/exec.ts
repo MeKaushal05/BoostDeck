@@ -426,6 +426,31 @@ const ALLOWED_ENV_KEYS = new Set([
   'BOOSTDECK_DELETE_PARENT_IF_EMPTY',
 ]);
 
+const MANAGED_REG_WRITE_PREFIXES: readonly string[] = [
+  'hkcu\\software\\microsoft\\gamebar',
+  'hkcu\\control panel\\mouse',
+  'hkcu\\software\\microsoft\\windows\\currentversion\\notifications\\settings',
+  'hkcu\\system\\gameconfigstore',
+  'hkcu\\software\\microsoft\\windows\\currentversion\\gamedvr',
+  'hklm\\system\\currentcontrolset\\control\\graphicsdrivers',
+  'hkcu\\software\\microsoft\\windows\\currentversion\\explorer\\startupapproved',
+  'hklm\\software\\microsoft\\windows\\currentversion\\explorer\\startupapproved',
+  'hklm\\software\\microsoft\\windows nt\\currentversion\\image file execution options',
+  'hkcu\\software\\microsoft\\windows nt\\currentversion\\appcompatflags\\layers',
+  'hkcu\\software\\microsoft\\directx\\usergpupreferences',
+];
+
+function isManagedRegWriteKey(hiveKey: string): boolean {
+  if (!hiveKey || hiveKey.includes('/') || /[\r\n\0]/.test(hiveKey)) return false;
+  const cleaned = hiveKey.replace(/\\+$/, '');
+  const segments = cleaned.split('\\');
+  if (segments.some((seg) => seg.length === 0 || seg === '.' || seg === '..')) return false;
+  const lower = cleaned.toLowerCase();
+  return MANAGED_REG_WRITE_PREFIXES.some(
+    (prefix) => lower === prefix || lower.startsWith(`${prefix}\\`),
+  );
+}
+
 export class ExecSecurityError extends Error {
   readonly command: string;
 
@@ -595,6 +620,60 @@ function validateInvocation(command: string, args: readonly string[]): string {
   if (normalizedExe === 'netsh.exe') {
     if (args.length !== 2 || args[0] !== 'winsock' || args[1] !== 'reset') {
       throw new ExecSecurityError('netsh.exe only permits "winsock reset".', command);
+    }
+  }
+
+  if (normalizedExe === 'net.exe') {
+    if (args.length !== 1 || args[0] !== 'session') {
+      throw new ExecSecurityError('net.exe only permits "session".', command);
+    }
+  }
+
+  if (normalizedExe === 'powercfg.exe') {
+    const isList = args.length === 1 && args[0] === '/list';
+    const isSetActive =
+      args.length === 2 &&
+      args[0] === '/setactive' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(args[1]);
+    if (!isList && !isSetActive) {
+      throw new ExecSecurityError(
+        'powercfg.exe only permits "/list" or "/setactive <GUID>".',
+        command,
+      );
+    }
+  }
+
+  if (normalizedExe === 'reg.exe') {
+    const op = args[0];
+    const hiveKey = args[1] ?? '';
+    const validHive = /^HK(?:CU|LM)\\/i.test(hiveKey) && !/[\r\n\0]/.test(hiveKey);
+    const managedWriteKey = validHive && isManagedRegWriteKey(hiveKey);
+    const isQuery =
+      validHive &&
+      op === 'query' &&
+      (args.length === 2 ||
+        (args.length === 3 && args[2] === '/s') ||
+        (args.length === 4 && args[2] === '/v' && !/[\r\n\0]/.test(args[3])));
+    const isDelete =
+      managedWriteKey &&
+      op === 'delete' &&
+      args.length === 5 &&
+      args[2] === '/v' &&
+      args[4] === '/f' &&
+      !/[\r\n\0]/.test(args[3]);
+    const isAdd =
+      managedWriteKey &&
+      op === 'add' &&
+      args.length === 9 &&
+      args[2] === '/v' &&
+      args[4] === '/t' &&
+      /^REG_(?:SZ|EXPAND_SZ|DWORD|QWORD|BINARY)$/i.test(args[5]) &&
+      args[6] === '/d' &&
+      args[8] === '/f' &&
+      !/[\r\n\0]/.test(args[3]) &&
+      !/[\r\n\0]/.test(args[7]);
+    if (!isQuery && !isDelete && !isAdd) {
+      throw new ExecSecurityError('reg.exe arguments do not match allowlisted shape.', command);
     }
   }
 

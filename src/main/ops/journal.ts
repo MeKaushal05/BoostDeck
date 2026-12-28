@@ -164,6 +164,7 @@ export function getDefaultJournalPath(): string {
 
 export function createJournalStore(filePath?: string): JournalStore {
   const resolvedPath = filePath ?? getDefaultJournalPath();
+  let lastRecoveredCorruptFile: string | undefined;
 
   const load = async (): Promise<JournalSnapshot> => {
     let raw: string;
@@ -171,7 +172,13 @@ export function createJournalStore(filePath?: string): JournalStore {
       raw = await fs.readFile(resolvedPath, 'utf8');
     } catch (err: unknown) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-        return { schemaVersion: 1, entries: [] };
+        return {
+          schemaVersion: 1,
+          entries: [],
+          ...(lastRecoveredCorruptFile
+            ? { recoveredFromCorruptFile: lastRecoveredCorruptFile }
+            : {}),
+        };
       }
       throw err;
     }
@@ -179,6 +186,9 @@ export function createJournalStore(filePath?: string): JournalStore {
     try {
       const parsed: unknown = JSON.parse(raw.replace(/^\uFEFF/, ''));
       if (isValidSnapshot(parsed)) {
+        if (lastRecoveredCorruptFile && !parsed.recoveredFromCorruptFile) {
+          return { ...parsed, recoveredFromCorruptFile: lastRecoveredCorruptFile };
+        }
         return parsed;
       }
     } catch {
@@ -189,6 +199,7 @@ export function createJournalStore(filePath?: string): JournalStore {
     const backupName = `journal.corrupt.${stamp}.json`;
     const backupPath = path.join(path.dirname(resolvedPath), backupName);
     await renameWithRetry(resolvedPath, backupPath).catch(() => undefined);
+    lastRecoveredCorruptFile = backupName;
 
     const recovered: JournalSnapshot = {
       schemaVersion: 1,

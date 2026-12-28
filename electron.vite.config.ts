@@ -41,6 +41,7 @@ export default defineConfig({
     plugins: [react(), tailwindcss()],
     build: {
       outDir: resolve(__dirname, 'out/renderer'),
+      assetsInlineLimit: 0,
       rollupOptions: {
         input: resolve(__dirname, 'src/renderer/index.html'),
       },

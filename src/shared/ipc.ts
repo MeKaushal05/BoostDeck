@@ -74,6 +74,7 @@ export const IPC_CHANNELS = {
   WINDOW_CLOSE: 'boostdeck:window:close',
   WINDOW_IS_MAXIMIZED: 'boostdeck:window:is-maximized',
   WINDOW_MAXIMIZED_CHANGED: 'boostdeck:window:maximized-changed',
+  WINDOW_VISIBILITY_CHANGED: 'boostdeck:window:visibility-changed',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -846,5 +847,6 @@ export interface BoostDeckApi {
     close: () => Promise<void>;
     isMaximized: () => Promise<boolean>;
     onMaximizedChanged: (listener: (maximized: boolean) => void) => () => void;
+    onVisibilityChanged: (listener: (visible: boolean) => void) => () => void;
   };
 }

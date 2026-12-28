@@ -23,7 +23,7 @@ export const useAppStore = create<AppState>((set) => ({
   toggleTheme: () => set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
   commandPaletteOpen: false,
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
-  showDiscover: false, // Off by default per SPEC §5.11
+  showDiscover: false, // Off by default; user opts in from Settings
   setShowDiscover: (showDiscover) => set({ showDiscover }),
   versionInfo: null,
   setVersionInfo: (versionInfo) => set({ versionInfo }),

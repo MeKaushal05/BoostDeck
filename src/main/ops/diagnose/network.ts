@@ -288,10 +288,30 @@ export function createNetworkPrefsStore(options: { filePath?: string; guard?: Pr
       }
     },
     async save(prefs: NetworkPrefsFile): Promise<NetworkPrefsFile> {
+      const raw = prefs as unknown as Record<string, unknown>;
+      const rawHosts = Array.isArray(raw?.pingHosts) ? raw.pingHosts : [];
+      const rawLinks = Array.isArray(raw?.statusLinks) ? raw.statusLinks : [];
       const safe: NetworkPrefsFile = {
         schemaVersion: 1,
-        pingHosts: prefs.pingHosts.filter((h) => isValidPingHost(h)),
-        statusLinks: prefs.statusLinks.filter((l) => isValidHttpsStatusUrl(l.url)),
+        pingHosts: rawHosts
+          .filter((h): h is string => typeof h === 'string' && isValidPingHost(h))
+          .slice(0, 32),
+        statusLinks: rawLinks
+          .filter(
+            (l): l is ServerStatusLinkDto =>
+              Boolean(l) &&
+              typeof l === 'object' &&
+              typeof (l as ServerStatusLinkDto).id === 'string' &&
+              typeof (l as ServerStatusLinkDto).name === 'string' &&
+              typeof (l as ServerStatusLinkDto).url === 'string' &&
+              isValidHttpsStatusUrl((l as ServerStatusLinkDto).url),
+          )
+          .slice(0, 32)
+          .map((l) => ({
+            id: l.id.trim().slice(0, 48),
+            name: l.name.trim().slice(0, 80),
+            url: l.url.trim().slice(0, 300),
+          })),
       };
       await guard.writeFile(filePath, JSON.stringify(safe, null, 2) + '\n', {
         ensureParentDir: true,

@@ -130,4 +130,110 @@ describe('exec.ts security and dry-run', () => {
       ExecSecurityError,
     );
   });
+
+  it('restricts reg.exe to query and managed subkey add/delete prefixes (whole segments only)', async () => {
+    process.env.BOOSTDECK_DRY_RUN = '1';
+
+    // Permitted read-only queries
+    await expect(
+      runExec('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\GameBar']),
+    ).resolves.toMatchObject({ dryRun: true });
+    await expect(
+      runExec('reg.exe', ['query', 'HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games', '/s']),
+    ).resolves.toMatchObject({ dryRun: true });
+    await expect(
+      runExec('reg.exe', [
+        'query',
+        'HKCU\\Software\\Microsoft\\GameBar',
+        '/v',
+        'AutoGameModeEnabled',
+      ]),
+    ).resolves.toMatchObject({ dryRun: true });
+
+    // Permitted managed writes (case-insensitive & whole-segment child paths)
+    await expect(
+      runExec('reg.exe', [
+        'add',
+        'hkcu\\software\\microsoft\\gamebar',
+        '/v',
+        'AutoGameModeEnabled',
+        '/t',
+        'REG_DWORD',
+        '/d',
+        '1',
+        '/f',
+      ]),
+    ).resolves.toMatchObject({ dryRun: true });
+    await expect(
+      runExec('reg.exe', [
+        'add',
+        'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\game.exe\\PerfOptions',
+        '/v',
+        'CpuPriorityClass',
+        '/t',
+        'REG_DWORD',
+        '/d',
+        '6',
+        '/f',
+      ]),
+    ).resolves.toMatchObject({ dryRun: true });
+    await expect(
+      runExec('reg.exe', [
+        'delete',
+        'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run',
+        '/v',
+        'ExampleApp',
+        '/f',
+      ]),
+    ).resolves.toMatchObject({ dryRun: true });
+
+    // Forbidden reg.exe subcommands
+    for (const bad of [
+      ['import', 'C:\\evil.reg'],
+      ['export', 'HKLM\\SAM', 'C:\\out.reg'],
+      ['save', 'HKLM\\SAM', 'C:\\out.hiv'],
+      ['load', 'HKLM\\TMP', 'C:\\in.hiv'],
+      ['restore', 'HKLM\\TMP', 'C:\\in.hiv'],
+      ['copy', 'HKCU\\Software\\Microsoft\\GameBar', 'HKCU\\Software\\Other', '/s'],
+      ['compare', 'HKCU\\Software\\Microsoft\\GameBar', 'HKCU\\Software\\Other'],
+    ]) {
+      await expect(runExec('reg.exe', bad)).rejects.toThrow(ExecSecurityError);
+    }
+
+    // Extra flags
+    await expect(
+      runExec('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\GameBar', '/v', 'X', '/reg:64']),
+    ).rejects.toThrow(ExecSecurityError);
+    await expect(
+      runExec('reg.exe', [
+        'add',
+        'HKCU\\Software\\Microsoft\\GameBar',
+        '/v',
+        'AutoGameModeEnabled',
+        '/t',
+        'REG_DWORD',
+        '/d',
+        '1',
+        '/f',
+        '/reg:64',
+      ]),
+    ).rejects.toThrow(ExecSecurityError);
+
+    // Unmanaged keys, wrong hive, traversal, and partial-segment prefix tricks ("GameBarFoo")
+    for (const badKey of [
+      'HKCU\\Software\\Microsoft\\GameBarFoo',
+      'HKCU\\Software\\Microsoft\\GameBar\\..\\Other',
+      'HKLM\\Software\\Microsoft\\GameBar',
+      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
+      'HKCU\\Software\\Microsoft\\GameBar/',
+      'HKCR\\Software\\Microsoft\\GameBar',
+    ]) {
+      await expect(
+        runExec('reg.exe', ['add', badKey, '/v', 'Test', '/t', 'REG_DWORD', '/d', '1', '/f']),
+      ).rejects.toThrow(ExecSecurityError);
+      await expect(runExec('reg.exe', ['delete', badKey, '/v', 'Test', '/f'])).rejects.toThrow(
+        ExecSecurityError,
+      );
+    }
+  });
 });

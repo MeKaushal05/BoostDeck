@@ -13,6 +13,8 @@ import { registerIpcHandlers } from './ipc';
 
 let mainWindow: BrowserWindow | null = null;
 let trayController: BoostTrayController | null = null;
+let autoBoostWatcherRef: { stop(): void } | null = null;
+let smartSuggestionsRef: { stop(): void } | null = null;
 let isQuitting = false;
 
 function buildCsp(devUrl: string | undefined): string {
@@ -223,6 +225,11 @@ if (!singleInstanceLock) {
   });
 
   app.on('before-quit', () => {
+    isQuitting = true;
+    autoBoostWatcherRef?.stop();
+    autoBoostWatcherRef = null;
+    smartSuggestionsRef?.stop();
+    smartSuggestionsRef = null;
     trayController?.destroy();
     trayController = null;
   });
@@ -272,8 +279,24 @@ if (!singleInstanceLock) {
     };
 
     mainWindow = createMainWindow();
-    mainWindow.once('ready-to-show', () => {
-      mainWindow?.show();
+    let showFallbackTimer: NodeJS.Timeout | null = null;
+    const clearShowFallback = () => {
+      if (showFallbackTimer) {
+        clearTimeout(showFallbackTimer);
+        showFallbackTimer = null;
+      }
+    };
+    const revealWindow = () => {
+      clearShowFallback();
+      if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+        mainWindow.show();
+      }
+    };
+    mainWindow.once('ready-to-show', revealWindow);
+    mainWindow.webContents.once('did-finish-load', () => {
+      if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+        showFallbackTimer = setTimeout(revealWindow, 1000);
+      }
     });
     const initialSettings = await settingsStore.load().catch(() => null);
     let minimizeToTrayPref = initialSettings?.minimizeToTray !== false;
@@ -288,6 +311,7 @@ if (!singleInstanceLock) {
       }
     });
     mainWindow.on('closed', () => {
+      clearShowFallback();
       mainWindow = null;
     });
 
@@ -316,6 +340,7 @@ if (!singleInstanceLock) {
       },
     });
     autoBoost.start();
+    autoBoostWatcherRef = autoBoost;
 
     const suggestions = createSmartSuggestionsWatcher({
       settingsStore,
@@ -329,6 +354,7 @@ if (!singleInstanceLock) {
       },
     });
     suggestions.start();
+    smartSuggestionsRef = suggestions;
 
     await loadRenderer(mainWindow);
   });
