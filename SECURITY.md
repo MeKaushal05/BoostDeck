@@ -33,8 +33,10 @@ The only narrow exception to folder blocking is **Vault**, which copies—never 
 ## Security architecture
 
 - Electron renderer runs with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, and strict Content-Security-Policy headers.
+- `BoostDeck.exe` uses an `asInvoker` PE manifest so Chromium's sandbox broker can spawn restricted renderer processes even when running elevated. On interactive startup, BoostDeck asks for Administrator permission once via UAC (`ShellExecute` `"runas"`); if declined, it continues in limited Standard-user mode.
 - Privileged actions live in the main process behind a typed `contextBridge` API with trusted-sender validation.
-- External commands run via `child_process.execFile` with argument arrays (never shell string interpolation).
-- All state stays locally in `%APPDATA%/BoostDeck/`. No accounts, analytics, or telemetry.
+- External commands run via `child_process.execFile` with argument arrays (never shell string interpolation) and a strict executable/argument allowlist.
+- Privileged rollback state (`journal.json`, `boost-session.json`) stays locally under `%PROGRAMDATA%/BoostDeck/` (admin-only write ACL when elevated); preferences stay in `%APPDATA%/BoostDeck/`. No accounts, analytics, or telemetry.
+- CI runs a packaged startup self-test (`npm run verify:packaged`) confirming Electron fuses, the `asInvoker` manifest, sandboxed preload loading, and IPC with the Chromium sandbox enabled.
 
 See [`docs/PRIVACY-AND-TRUST.md`](docs/PRIVACY-AND-TRUST.md) for full details.

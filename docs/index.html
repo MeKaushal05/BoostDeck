@@ -207,6 +207,15 @@
       </section>
 
       <section class="card">
+        <h2>Administrator permission &amp; sandbox</h2>
+        <p>
+          BoostDeck uses an <code>asInvoker</code> manifest so Chromium&rsquo;s renderer sandbox
+          stays enabled. It asks for Administrator permission once via UAC when it starts; if you
+          decline, it keeps running in limited Standard-user mode for per-user features.
+        </p>
+      </section>
+
+      <section class="card" style="margin-top: 14px">
         <h2>Verify checksum &amp; SmartScreen note</h2>
         <p>
           Early releases are unsigned, so Windows SmartScreen may warn before launch. Always

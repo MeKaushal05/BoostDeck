@@ -14,7 +14,7 @@ flowchart LR
 
 - The UI never touches the registry or disk. It can only call the small, typed API the preload script exposes.
 - All commands go through `exec.ts` (argument arrays, timeouts, dry-run mode).
-- Data lives in `%APPDATA%/BoostDeck/` as JSON: settings, journal, per-game profiles.
+- Privileged rollback state (`journal.json`, `boost-session.json`) lives under `%PROGRAMDATA%/BoostDeck/` (admin-only write ACL when elevated); preferences and profiles live in `%APPDATA%/BoostDeck/` as JSON.
 
 ## 2. Boost and restore
 
@@ -79,7 +79,7 @@ Local-only idle game. Using the app (boost, clean, daily goals) earns points; po
 
 ## 9. Elevation
 
-The installer requests administrator rights because HKLM registry and power settings need it. If the app is run without admin, it shows a clear message rather than failing silently.
+`BoostDeck.exe` ships with an `asInvoker` manifest so Chromium's sandbox broker can spawn restricted renderer processes even when the main process runs elevated. On interactive startup, BoostDeck asks for Administrator permission once via UAC (`ShellExecute` `"runas"`). If you decline, it continues in limited Standard-user mode and labels actions that need Administrator rights instead of failing silently. The per-machine NSIS installer and uninstaller run elevated; the uninstaller launches `BoostDeck.exe --restore-and-quit`, which inherits that elevated token and skips self-elevation.
 
 ## 10. Release flow
 

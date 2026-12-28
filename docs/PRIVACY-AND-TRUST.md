@@ -23,6 +23,7 @@ Network use is opt-in and limited to: user-initiated ping and server status link
 ## Control and transparency
 
 - Nothing is closed, slowed or disabled unless the user chose it. Defaults leave everything alone.
+- `BoostDeck.exe` ships with an `asInvoker` manifest so Chromium's renderer sandbox stays enabled. It asks for Administrator permission once via UAC when it starts; if you decline, it continues in limited Standard-user mode.
 - Locked items (system, security, drivers, anti-cheat, the running game) cannot be selected.
 - Every change is journaled; "Restore everything" undoes it. The uninstaller offers to restore first.
 - Every action has a preview that says exactly what will happen.

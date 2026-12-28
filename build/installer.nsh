@@ -6,6 +6,9 @@
   ${endif}
   IfSilent _boostdeck_uninit_done
 
+  ; The per-machine NSIS uninstaller elevates in initMultiUser (setInstallModePerAllUsers)
+  ; before customUnInit runs, so --restore-and-quit inherits the elevated token and skips
+  ; app-level self-elevation.
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON1 \
     "Restore all pending BoostDeck journal changes (tweaks, power plan, startup toggles, IFEO priorities) before uninstalling?" \
     /SD IDNO IDNO _boostdeck_skip_restore
@@ -14,7 +17,7 @@
 
 _boostdeck_skip_restore:
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 \
-    "Remove BoostDeck logs, settings, and change journal from %APPDATA%\BoostDeck?$\r$\n$\r$\nExternal Vault 'BoostDeck Backups' folders are never deleted." \
+    "Remove BoostDeck logs, settings, and saved data from %APPDATA%\BoostDeck?$\r$\n$\r$\nExternal Vault 'BoostDeck Backups' folders are never deleted." \
     /SD IDNO IDYES _boostdeck_delete_appdata IDNO _boostdeck_uninit_done
 
 _boostdeck_delete_appdata:

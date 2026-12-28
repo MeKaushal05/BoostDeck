@@ -44,7 +44,7 @@ First release coming soon. When published, installers and SHA-256 checksums will
 ## System requirements
 
 - **OS:** Windows 10 or Windows 11 (64-bit)
-- **Privileges:** Administrator rights are required for Windows power plans, `HKLM` settings, and per-game priority keys (`PerfOptions`). If opened as a standard user, BoostDeck detects and displays `Standard user` instead of failing silently.
+- **Privileges:** BoostDeck uses an `asInvoker` manifest (so Chromium's renderer sandbox stays enabled) and asks for Administrator permission once via UAC when it starts. Administrator rights are required for Windows power plans, `HKLM` settings, per-game priority keys (`PerfOptions`), `ipconfig /flushdns`, Winsock reset, and restore points. If you decline UAC, BoostDeck continues in limited **Standard user** mode and displays `Standard user` instead of failing silently.
 - **No account, no subscription, no ads, no bundled extras.**
 
 ## How to install and uninstall
@@ -56,7 +56,7 @@ First release coming soon. When published, installers and SHA-256 checksums will
 
 - **Personal files are off-limits:** BoostDeck never reads, lists, uploads, or deletes Documents, Desktop, Pictures, Videos, Music, Downloads, OneDrive or other cloud-sync folders, browser profiles/caches/passwords, messaging apps, or email. The only narrow exception is **Vault**, which copies (never deletes) save or config folders you explicitly pick, writes backups solely inside a `BoostDeck Backups` subfolder, and still permanently blocks `.ssh`, credentials, password managers, browser profiles, and other users' profiles.
 - **No game or anti-cheat interference:** Never injects into, hooks, attaches to, or reads memory of any game or anti-cheat process.
-- **No telemetry:** Settings, rules, profiles, and the change journal stay locally in `%APPDATA%/BoostDeck/`. Network features (ping tests, optional Discover static feed) are strictly opt-in.
+- **No telemetry:** Privileged rollback state (`journal.json`, `boost-session.json`) stays locally under `%PROGRAMDATA%/BoostDeck/` (admin-only write ACL when elevated), and user preferences stay under `%APPDATA%/BoostDeck/`. Network features (ping tests, optional Discover static feed) are strictly opt-in.
 - **No destructive scope creep:** Never runs registry "cleaning", driver updaters, Windows Defender/Update disablers, debloat scripts, or overclocking.
 
 ### Honest limitations
@@ -75,7 +75,7 @@ Read [`docs/PRIVACY-AND-TRUST.md`](docs/PRIVACY-AND-TRUST.md) and [`docs/TESTING
 Early releases will be unsigned, and apps that modify Windows settings commonly trigger SmartScreen warnings. Before running an unsigned release, download it only from the official [GitHub Releases page](https://github.com/MeKaushal05/BoostDeck/releases) and verify its SHA-256 hash matches the release notes (`Get-FileHash <installer.exe> -Algorithm SHA256`).
 
 **How do I undo changes BoostDeck makes?**
-Every reversible tweak writes its previous value to `%APPDATA%/BoostDeck/journal.json` before changing anything. Use **Restore everything** inside BoostDeck to revert the journal. Explicitly labeled actions that cannot be undone automatically (such as Winsock reset) require a confirmation dialog first. Creating a Windows restore point before editing system settings is still recommended.
+Every reversible tweak writes its previous value to `%PROGRAMDATA%/BoostDeck/journal.json` (admin-only write ACL when elevated; older `%APPDATA%/BoostDeck/journal.json` files are migrated automatically with strict validation) before changing anything. Use **Restore everything** inside BoostDeck to revert the journal. Explicitly labeled actions that cannot be undone automatically (such as Winsock reset) require a confirmation dialog first. Creating a Windows restore point before editing system settings is still recommended.
 
 **Will BoostDeck give me a large FPS boost?**
 Often no. Gains depend on how much RAM pressure and background CPU load your PC has. BoostDeck reports only what it can measure (free RAM, background app count, applied settings) and does not promise FPS increases.

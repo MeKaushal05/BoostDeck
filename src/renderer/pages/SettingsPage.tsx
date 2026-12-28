@@ -176,6 +176,10 @@ export function SettingsPage({
               </div>
             </div>
           </dl>
+          <p className="border-t border-[var(--line)] px-4 py-2 text-[12px] text-[var(--muted)]">
+            BoostDeck asks for Administrator permission once via UAC when it starts (keeping the
+            Chromium sandbox enabled). If you decline, it continues in limited Standard-user mode.
+          </p>
         </section>
 
         {/* Restore point */}
