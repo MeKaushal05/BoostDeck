@@ -388,12 +388,24 @@ export async function revertBackgroundJournalEntry(
 
   if (entry.kind === 'closed-app') {
     const prev = entry.previous as ClosedAppJournalPrevious;
-    if (!prev.executablePath || !prev.executablePath.toLowerCase().endsWith('.exe')) {
-      return { note: `Skipped reopening ${prev.name} (path unavailable).` };
+    if (
+      !prev.executablePath ||
+      !prev.executablePath.toLowerCase().endsWith('.exe') ||
+      prev.executablePath.includes('..') ||
+      /["\0\r\n]/.test(prev.executablePath)
+    ) {
+      return { note: `Skipped reopening ${prev.name} (path unavailable or invalid).` };
+    }
+    if (evaluateProcessLock(prev.executablePath).locked) {
+      return { note: `Skipped reopening ${prev.name} (protected executable).` };
     }
     const check = await guard.checkPath(prev.executablePath, 'read');
     if (!check.allowed) {
       return { note: `Blocked reopening ${prev.name} (path denied by privacy guard).` };
+    }
+    const st = await guard.lstatEntry(prev.executablePath).catch(() => null);
+    if (st?.isSymbolicLink) {
+      return { note: `Blocked reopening ${prev.name} (symlink or junction).` };
     }
     await runInternalPowerShell(
       'relaunchApp',

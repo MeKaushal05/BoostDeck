@@ -22,7 +22,31 @@ export interface RegWriteResult {
   dryRun: boolean;
 }
 
-export const SAFE_EXE_NAME_REGEX = /^[A-Za-z0-9._ -]{1,64}\.exe$/;
+export const SAFE_EXE_NAME_REGEX = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}\.exe$/;
+const RESERVED_WINDOWS_NAMES = new Set([
+  'con',
+  'prn',
+  'aux',
+  'nul',
+  'com1',
+  'com2',
+  'com3',
+  'com4',
+  'com5',
+  'com6',
+  'com7',
+  'com8',
+  'com9',
+  'lpt1',
+  'lpt2',
+  'lpt3',
+  'lpt4',
+  'lpt5',
+  'lpt6',
+  'lpt7',
+  'lpt8',
+  'lpt9',
+]);
 
 const ALLOWED_HIVES = new Set<string>(['HKCU', 'HKLM']);
 const ALLOWED_TYPES = new Set<string>([
@@ -39,6 +63,10 @@ export function validateExeName(exeName: string): string {
   }
   if (exeName.includes('..') || exeName.includes('/') || exeName.includes('\\')) {
     throw new Error(`Executable name must not contain path segments: ${exeName}`);
+  }
+  const stem = exeName.slice(0, -4).split('.')[0].trim().toLowerCase();
+  if (RESERVED_WINDOWS_NAMES.has(stem)) {
+    throw new Error(`Reserved Windows device name is not allowed: ${exeName}`);
   }
   return exeName;
 }

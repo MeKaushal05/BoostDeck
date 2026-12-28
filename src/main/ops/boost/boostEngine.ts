@@ -21,6 +21,7 @@ import {
   BOOT_TIME_DRIFT_TOLERANCE_MS,
   createJournalStore,
   getCurrentBootTimeMs,
+  getDefaultPrivilegedStateDir,
   type JournalStore,
 } from '../journal';
 import { revertAllAnyPending } from '../journalDispatcher';
@@ -50,11 +51,7 @@ export interface ActiveBoostSessionFile {
 }
 
 export function getDefaultBoostSessionPath(): string {
-  const appData = process.env.APPDATA;
-  if (!appData) {
-    throw new Error('APPDATA environment variable is not set.');
-  }
-  return path.join(appData, 'BoostDeck', 'boost-session.json');
+  return path.join(getDefaultPrivilegedStateDir(), 'boost-session.json');
 }
 
 /**

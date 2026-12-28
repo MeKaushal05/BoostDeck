@@ -111,6 +111,8 @@ export const INTERNAL_POWERSHELL_SCRIPTS = {
     '$taskName = $env:BOOSTDECK_TASK_NAME',
     '$enable = ($env:BOOSTDECK_TASK_ENABLED -eq "1")',
     'if ([string]::IsNullOrWhiteSpace($taskName) -or [string]::IsNullOrWhiteSpace($taskPath)) { throw "Task path and name are required." }',
+    'if (-not $taskPath.StartsWith("\\") -or -not $taskPath.EndsWith("\\") -or $taskPath.Contains("..") -or $taskPath.ToLower().StartsWith("\\microsoft\\windows\\")) { throw "Protected or invalid scheduled task path." }',
+    'if ($taskName -match "(?i)(defender|msmpeng|securityhealth|smartscreen|windowsupdate|vanguard|battleye|easyanticheat|anticheat)") { throw "Protected scheduled task name." }',
     'if ($enable) { Enable-ScheduledTask -TaskPath $taskPath -TaskName $taskName | Out-Null } else { Disable-ScheduledTask -TaskPath $taskPath -TaskName $taskName | Out-Null }',
     'Write-Output "TASK_OK"',
   ].join('\n'),
@@ -189,8 +191,10 @@ export const INTERNAL_POWERSHELL_SCRIPTS = {
     '$ErrorActionPreference = "Stop"',
     '$exe = $env:BOOSTDECK_RELAUNCH_EXE',
     'if ([string]::IsNullOrWhiteSpace($exe) -or -not $exe.ToLower().EndsWith(".exe")) { throw "Invalid executable path." }',
-    'if ($exe -match \'["\\r\\n\\0]\') { throw "Executable path contains disallowed characters." }',
+    'if ($exe -match \'["\\r\\n\\0]\' -or $exe.Contains("..")) { throw "Executable path contains disallowed characters." }',
     'if (-not [IO.File]::Exists($exe)) { throw "Executable no longer exists." }',
+    '$item = Get-Item -LiteralPath $exe -ErrorAction Stop',
+    'if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing to launch symbolic link or reparse point." }',
     '$dir = Split-Path -Parent $exe',
     '$isElevated = [bool]([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
     'if ($isElevated) {',
@@ -327,7 +331,7 @@ export const INTERNAL_POWERSHELL_SCRIPTS = {
   checkIfeoKeyState: [
     '$ErrorActionPreference = "SilentlyContinue"',
     '$exe = $env:BOOSTDECK_IFEO_EXE',
-    'if ([string]::IsNullOrWhiteSpace($exe) -or $exe -notmatch "^[A-Za-z0-9._ -]{1,64}\\.exe$") { throw "Invalid exe name." }',
+    'if ([string]::IsNullOrWhiteSpace($exe) -or $exe -notmatch "^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}\\.exe$" -or $exe.Contains("..")) { throw "Invalid exe name." }',
     '$exeKey = "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\$exe"',
     '$wowKey = "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\$exe"',
     '$perfKey = "$exeKey\\PerfOptions"',
@@ -353,7 +357,7 @@ export const INTERNAL_POWERSHELL_SCRIPTS = {
     '$ErrorActionPreference = "Stop"',
     '$exe = $env:BOOSTDECK_IFEO_EXE',
     '$allowParentDelete = ($env:BOOSTDECK_DELETE_PARENT_IF_EMPTY -eq "1")',
-    'if ([string]::IsNullOrWhiteSpace($exe) -or $exe -notmatch "^[A-Za-z0-9._ -]{1,64}\\.exe$") { throw "Invalid exe name." }',
+    'if ([string]::IsNullOrWhiteSpace($exe) -or $exe -notmatch "^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}\\.exe$" -or $exe.Contains("..")) { throw "Invalid exe name." }',
     '$exeKey = "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\$exe"',
     '$perfKey = "$exeKey\\PerfOptions"',
     '$deletedPerf = $false',
@@ -389,6 +393,26 @@ export const INTERNAL_POWERSHELL_SCRIPTS = {
     '  if ($tz -and $tz.CurrentTemperature -gt 2000) { $tempC = [math]::Round(($tz.CurrentTemperature / 10.0) - 273.15, 1) }',
     '} catch { $tempC = $null }',
     '[PSCustomObject]@{ gpus=$gpus; thermalTempC=$tempC } | ConvertTo-Json -Compress -Depth 4',
+  ].join('\n'),
+  ensureAdminStateDirAcl: [
+    '$ErrorActionPreference = "Stop"',
+    '$dir = Join-Path $env:ProgramData "BoostDeck"',
+    'if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }',
+    '$item = Get-Item -LiteralPath $dir -ErrorAction Stop',
+    'if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Privileged state directory must not be a reparse point." }',
+    '$acl = Get-Acl -LiteralPath $dir',
+    '$acl.SetAccessRuleProtection($true, $false)',
+    '$acl.Access | ForEach-Object { [void]$acl.RemoveAccessRule($_) }',
+    '$inherit = [System.Security.AccessControl.InheritanceFlags]"ContainerInherit,ObjectInherit"',
+    '$prop = [System.Security.AccessControl.PropagationFlags]::None',
+    '$sysSid = New-Object System.Security.Principal.SecurityIdentifier("S-1-5-18")',
+    '$admSid = New-Object System.Security.Principal.SecurityIdentifier("S-1-5-32-544")',
+    '$usrSid = New-Object System.Security.Principal.SecurityIdentifier("S-1-5-32-545")',
+    '$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($sysSid, "FullControl", $inherit, $prop, "Allow")))',
+    '$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($admSid, "FullControl", $inherit, $prop, "Allow")))',
+    '$acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($usrSid, "ReadAndExecute", $inherit, $prop, "Allow")))',
+    'Set-Acl -LiteralPath $dir -AclObject $acl',
+    'Write-Output "ACL_OK"',
   ].join('\n'),
 } as const;
 
@@ -426,29 +450,136 @@ const ALLOWED_ENV_KEYS = new Set([
   'BOOSTDECK_DELETE_PARENT_IF_EMPTY',
 ]);
 
-const MANAGED_REG_WRITE_PREFIXES: readonly string[] = [
-  'hkcu\\software\\microsoft\\gamebar',
-  'hkcu\\control panel\\mouse',
-  'hkcu\\software\\microsoft\\windows\\currentversion\\notifications\\settings',
-  'hkcu\\system\\gameconfigstore',
-  'hkcu\\software\\microsoft\\windows\\currentversion\\gamedvr',
-  'hklm\\system\\currentcontrolset\\control\\graphicsdrivers',
-  'hkcu\\software\\microsoft\\windows\\currentversion\\explorer\\startupapproved',
-  'hklm\\software\\microsoft\\windows\\currentversion\\explorer\\startupapproved',
-  'hklm\\software\\microsoft\\windows nt\\currentversion\\image file execution options',
-  'hkcu\\software\\microsoft\\windows nt\\currentversion\\appcompatflags\\layers',
-  'hkcu\\software\\microsoft\\directx\\usergpupreferences',
-];
+const REG_RESERVED_DEVICE_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 
-function isManagedRegWriteKey(hiveKey: string): boolean {
+function isCleanRegKeyPath(hiveKey: string): boolean {
   if (!hiveKey || hiveKey.includes('/') || /[\r\n\0]/.test(hiveKey)) return false;
-  const cleaned = hiveKey.replace(/\\+$/, '');
-  const segments = cleaned.split('\\');
-  if (segments.some((seg) => seg.length === 0 || seg === '.' || seg === '..')) return false;
-  const lower = cleaned.toLowerCase();
-  return MANAGED_REG_WRITE_PREFIXES.some(
-    (prefix) => lower === prefix || lower.startsWith(`${prefix}\\`),
-  );
+  if (/\\$/.test(hiveKey) || hiveKey !== hiveKey.trim()) return false;
+  const segments = hiveKey.split('\\');
+  if (
+    segments.some(
+      (seg) =>
+        seg.length === 0 || seg === '.' || seg === '..' || seg !== seg.trim() || seg.endsWith('.'),
+    )
+  ) {
+    return false;
+  }
+  return /^HK(?:CU|LM)$/i.test(segments[0]);
+}
+
+function isSafeRegValueName(valueName: string): boolean {
+  if (!valueName || /[\r\n\0]/.test(valueName)) return false;
+  if (valueName.startsWith('/') || valueName.startsWith('-')) return false;
+  return true;
+}
+
+function isValidRegWriteOperation(
+  op: 'add' | 'delete',
+  hiveKey: string,
+  valueName: string,
+  regType?: string,
+  regData?: string,
+): boolean {
+  if (!isCleanRegKeyPath(hiveKey) || !isSafeRegValueName(valueName)) return false;
+  const lowerKey = hiveKey.toLowerCase();
+  const lowerVal = valueName.toLowerCase();
+  const upperType = regType?.toUpperCase();
+
+  const matchDwordRange = (allowed: readonly string[]): boolean => {
+    if (op === 'delete') return true;
+    return upperType === 'REG_DWORD' && regData !== undefined && allowed.includes(regData);
+  };
+
+  if (lowerKey === 'hkcu\\software\\microsoft\\gamebar') {
+    if (lowerVal === 'autogamemodeenabled' || lowerVal === 'usenexusforgamebarenabled') {
+      return matchDwordRange(['0', '1']);
+    }
+    return false;
+  }
+  if (lowerKey === 'hkcu\\control panel\\mouse') {
+    if (lowerVal === 'mousespeed') {
+      if (op === 'delete') return true;
+      return upperType === 'REG_SZ' && (regData === '0' || regData === '1' || regData === '2');
+    }
+    if (lowerVal === 'mousethreshold1' || lowerVal === 'mousethreshold2') {
+      if (op === 'delete') return true;
+      return (
+        upperType === 'REG_SZ' &&
+        regData !== undefined &&
+        /^\d{1,3}$/.test(regData) &&
+        Number(regData) >= 0 &&
+        Number(regData) <= 100
+      );
+    }
+    return false;
+  }
+  if (lowerKey === 'hkcu\\software\\microsoft\\windows\\currentversion\\notifications\\settings') {
+    return lowerVal === 'noc_global_setting_toasts_enabled' && matchDwordRange(['0', '1']);
+  }
+  if (lowerKey === 'hkcu\\system\\gameconfigstore') {
+    return lowerVal === 'gamedvr_enabled' && matchDwordRange(['0', '1']);
+  }
+  if (lowerKey === 'hkcu\\software\\microsoft\\windows\\currentversion\\gamedvr') {
+    return lowerVal === 'appcaptureenabled' && matchDwordRange(['0', '1']);
+  }
+  if (lowerKey === 'hklm\\system\\currentcontrolset\\control\\graphicsdrivers') {
+    return lowerVal === 'hwschmode' && matchDwordRange(['1', '2']);
+  }
+  if (
+    lowerKey ===
+      'hkcu\\software\\microsoft\\windows\\currentversion\\explorer\\startupapproved\\run' ||
+    lowerKey ===
+      'hkcu\\software\\microsoft\\windows\\currentversion\\explorer\\startupapproved\\run32' ||
+    lowerKey ===
+      'hkcu\\software\\microsoft\\windows\\currentversion\\explorer\\startupapproved\\startupfolder' ||
+    lowerKey ===
+      'hklm\\software\\microsoft\\windows\\currentversion\\explorer\\startupapproved\\run' ||
+    lowerKey ===
+      'hklm\\software\\microsoft\\windows\\currentversion\\explorer\\startupapproved\\run32' ||
+    lowerKey ===
+      'hklm\\software\\microsoft\\windows\\currentversion\\explorer\\startupapproved\\startupfolder'
+  ) {
+    if (op === 'delete') return true;
+    return (
+      upperType === 'REG_BINARY' &&
+      regData !== undefined &&
+      regData.length >= 2 &&
+      regData.length <= 64 &&
+      regData.length % 2 === 0 &&
+      /^[0-9a-f]+$/i.test(regData)
+    );
+  }
+  const ifeoPrefix =
+    'hklm\\software\\microsoft\\windows nt\\currentversion\\image file execution options\\';
+  if (lowerKey.startsWith(ifeoPrefix) && lowerKey.endsWith('\\perfoptions')) {
+    const exeName = lowerKey.slice(ifeoPrefix.length, -'\\perfoptions'.length);
+    if (
+      exeName.includes('\\') ||
+      !/^[a-z0-9][a-z0-9._ -]{0,63}\.exe$/.test(exeName) ||
+      exeName.includes('..') ||
+      REG_RESERVED_DEVICE_RE.test(exeName)
+    ) {
+      return false;
+    }
+    return lowerVal === 'cpupriorityclass' && matchDwordRange(['2', '3', '6']);
+  }
+  if (
+    lowerKey === 'hkcu\\software\\microsoft\\windows nt\\currentversion\\appcompatflags\\layers'
+  ) {
+    if (!lowerVal.endsWith('.exe')) return false;
+    if (op === 'delete') return true;
+    return (
+      upperType === 'REG_SZ' && regData !== undefined && /^[~ A-Za-z0-9_.-]{1,256}$/.test(regData)
+    );
+  }
+  if (lowerKey === 'hkcu\\software\\microsoft\\directx\\usergpupreferences') {
+    if (!lowerVal.endsWith('.exe')) return false;
+    if (op === 'delete') return true;
+    return (
+      upperType === 'REG_SZ' && regData !== undefined && /^[A-Za-z0-9_=;.: -]{1,256}$/.test(regData)
+    );
+  }
+  return false;
 }
 
 export class ExecSecurityError extends Error {
@@ -646,23 +777,25 @@ function validateInvocation(command: string, args: readonly string[]): string {
   if (normalizedExe === 'reg.exe') {
     const op = args[0];
     const hiveKey = args[1] ?? '';
-    const validHive = /^HK(?:CU|LM)\\/i.test(hiveKey) && !/[\r\n\0]/.test(hiveKey);
-    const managedWriteKey = validHive && isManagedRegWriteKey(hiveKey);
+    const cleanKey = isCleanRegKeyPath(hiveKey);
     const isQuery =
-      validHive &&
+      cleanKey &&
       op === 'query' &&
       (args.length === 2 ||
         (args.length === 3 && args[2] === '/s') ||
-        (args.length === 4 && args[2] === '/v' && !/[\r\n\0]/.test(args[3])));
+        (args.length === 4 &&
+          args[2] === '/v' &&
+          isSafeRegValueName(args[3]) &&
+          !/\s\/[a-z]/i.test(args[3])));
     const isDelete =
-      managedWriteKey &&
+      cleanKey &&
       op === 'delete' &&
       args.length === 5 &&
       args[2] === '/v' &&
       args[4] === '/f' &&
-      !/[\r\n\0]/.test(args[3]);
+      isValidRegWriteOperation('delete', hiveKey, args[3]);
     const isAdd =
-      managedWriteKey &&
+      cleanKey &&
       op === 'add' &&
       args.length === 9 &&
       args[2] === '/v' &&
@@ -670,8 +803,7 @@ function validateInvocation(command: string, args: readonly string[]): string {
       /^REG_(?:SZ|EXPAND_SZ|DWORD|QWORD|BINARY)$/i.test(args[5]) &&
       args[6] === '/d' &&
       args[8] === '/f' &&
-      !/[\r\n\0]/.test(args[3]) &&
-      !/[\r\n\0]/.test(args[7]);
+      isValidRegWriteOperation('add', hiveKey, args[3], args[5], args[7]);
     if (!isQuery && !isDelete && !isAdd) {
       throw new ExecSecurityError('reg.exe arguments do not match allowlisted shape.', command);
     }

@@ -4,8 +4,8 @@ import { revertStartupEntry } from './background/startup';
 import type { ExecRunner } from './exec';
 import { revertCompatFixJournalEntry } from './games/fixerEngine';
 import { revertIfeoJournalEntry } from './games/priority';
-import { createJournalStore, type JournalStore } from './journal';
-import { getActivePowerPlan, setActivePowerPlan } from './power';
+import { createJournalStore, validateJournalEntryPayload, type JournalStore } from './journal';
+import { getActivePowerPlan, listPowerPlans, setActivePowerPlan } from './power';
 import type { PrivacyGuard } from './privacyGuard';
 import {
   revertJournalEntry as revertTweakEntry,
@@ -40,6 +40,15 @@ export async function revertAnyJournalEntry(
         entry?.status === 'expired'
           ? (entry.expiredReason ?? 'Expired after reboot.')
           : 'This change has already been reverted.',
+    };
+  }
+
+  const payloadCheck = validateJournalEntryPayload(entry);
+  if (!payloadCheck.valid) {
+    await journal.markFailed(entry.id, `Rejected invalid journal entry: ${payloadCheck.reason}`);
+    return {
+      status: 'error',
+      message: `Rejected invalid journal entry: ${payloadCheck.reason}`,
     };
   }
 
@@ -117,6 +126,16 @@ export async function revertAnyJournalEntry(
       const prev = entry.previous as PowerJournalPrevious;
       const applied = entry.applied as PowerJournalPrevious | undefined;
       if (prev?.guid) {
+        const availablePlans = await listPowerPlans(options.exec).catch(() => []);
+        if (
+          availablePlans.length > 0 &&
+          !availablePlans.some((p) => p.guid.toLowerCase() === prev.guid.toLowerCase())
+        ) {
+          return {
+            status: 'error',
+            message: `Previous power plan GUID (${prev.guid}) does not exist on this PC.`,
+          };
+        }
         const live = await getActivePowerPlan(options.exec).catch(() => null);
         if (live && live.guid.toLowerCase() === prev.guid.toLowerCase()) {
           await journal.markReverted(entry.id);

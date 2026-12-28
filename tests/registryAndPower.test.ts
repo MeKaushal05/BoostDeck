@@ -75,6 +75,10 @@ describe('registry and power wrappers', () => {
     expect(() => validateExeName('../evil.exe')).toThrow();
     expect(() => validateExeName('dir\\game.exe')).toThrow();
     expect(() => validateExeName('script.bat')).toThrow();
+    expect(() => validateExeName(' .exe')).toThrow();
+    expect(() => validateExeName('CON.exe')).toThrow();
+    expect(() => validateExeName('NUL.exe')).toThrow();
+    expect(() => validateExeName('COM1.exe')).toThrow();
   });
 
   it('parses powercfg /list dynamically and validates GUIDs', async () => {

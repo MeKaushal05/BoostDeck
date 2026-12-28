@@ -2,12 +2,17 @@ import path from 'node:path';
 import { getDefaultPrivacyGuard, type PrivacyGuard } from '../privacyGuard';
 import { validateExeName } from '../registry';
 import {
+  isAllowedLauncherUri,
   sanitizeLaunchArgs,
   type DetectedGame,
   type GamePriorityLevel,
   type GameProfileRecord,
   type GamesStoreFile,
 } from './types';
+
+const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_GAMES_STORE_BYTES = 2 * 1024 * 1024;
+const VALID_PRIORITIES = new Set<string>(['normal', 'above-normal', 'high']);
 
 export function getDefaultGamesPath(): string {
   const appData = process.env.APPDATA;
@@ -36,6 +41,65 @@ export interface GamesProfileStore {
   saveOrder(orderedIds: readonly string[]): Promise<GamesStoreFile>;
 }
 
+function sanitizeLoadedProfile(key: string, raw: unknown): GameProfileRecord | null {
+  if (RESERVED_KEYS.has(key) || !raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.name !== 'string' || !r.name.trim()) return null;
+  const priority: GamePriorityLevel =
+    typeof r.priority === 'string' && VALID_PRIORITIES.has(r.priority)
+      ? (r.priority as GamePriorityLevel)
+      : 'normal';
+  let launchArgs: string | undefined;
+  if (typeof r.launchArgs === 'string') {
+    try {
+      launchArgs = sanitizeLaunchArgs(r.launchArgs);
+    } catch {
+      launchArgs = undefined;
+    }
+  }
+  const launchUri =
+    typeof r.launchUri === 'string' && isAllowedLauncherUri(r.launchUri) ? r.launchUri : undefined;
+  const verifyUri =
+    typeof r.verifyUri === 'string' && isAllowedLauncherUri(r.verifyUri) ? r.verifyUri : undefined;
+  const exePath =
+    typeof r.exePath === 'string' &&
+    r.exePath.toLowerCase().endsWith('.exe') &&
+    !/["\0\r\n]/.test(r.exePath) &&
+    !r.exePath.includes('..')
+      ? r.exePath
+      : undefined;
+  const exeName =
+    typeof r.exeName === 'string' && r.exeName.toLowerCase().endsWith('.exe')
+      ? r.exeName
+      : undefined;
+
+  return {
+    id: key,
+    name: r.name.trim().slice(0, 120),
+    launcher:
+      typeof r.launcher === 'string' ? (r.launcher as GameProfileRecord['launcher']) : 'manual',
+    launcherAppId: typeof r.launcherAppId === 'string' ? r.launcherAppId.slice(0, 120) : undefined,
+    installDir: typeof r.installDir === 'string' ? r.installDir.slice(0, 400) : '',
+    exePath,
+    exeName,
+    launchUri,
+    verifyUri,
+    launchArgs,
+    priority,
+    boostOnLaunch: r.boostOnLaunch === true,
+    smartBalance: r.smartBalance === true,
+    pinned: r.pinned === true,
+    sortOrder:
+      typeof r.sortOrder === 'number' && Number.isFinite(r.sortOrder)
+        ? Math.floor(r.sortOrder)
+        : 9999,
+    antiCheatHint: r.antiCheatHint === true,
+    antiCheatReason:
+      typeof r.antiCheatReason === 'string' ? r.antiCheatReason.slice(0, 240) : undefined,
+    isManual: r.isManual === true,
+  };
+}
+
 export function createGamesProfileStore(
   options: { filePath?: string; guard?: PrivacyGuard } = {},
 ): GamesProfileStore {
@@ -44,19 +108,29 @@ export function createGamesProfileStore(
 
   const load = async (): Promise<GamesStoreFile> => {
     try {
+      const st = await guard.lstatEntry(filePath);
+      if (!st || !st.isFile || st.isSymbolicLink || st.size > MAX_GAMES_STORE_BYTES) {
+        return { schemaVersion: 1, profiles: {}, hiddenIds: [] };
+      }
       const raw = await guard.readFile(filePath, 'utf8');
       const parsed = JSON.parse(raw.replace(/^\uFEFF/, '')) as Partial<GamesStoreFile>;
       if (
         parsed &&
         parsed.schemaVersion === 1 &&
         parsed.profiles &&
-        typeof parsed.profiles === 'object'
+        typeof parsed.profiles === 'object' &&
+        !Array.isArray(parsed.profiles)
       ) {
+        const cleanProfiles: Record<string, GameProfileRecord> = {};
+        for (const [k, v] of Object.entries(parsed.profiles).slice(0, 1000)) {
+          const clean = sanitizeLoadedProfile(k, v);
+          if (clean) cleanProfiles[k] = clean;
+        }
         return {
           schemaVersion: 1,
-          profiles: parsed.profiles as Record<string, GameProfileRecord>,
+          profiles: cleanProfiles,
           hiddenIds: Array.isArray(parsed.hiddenIds)
-            ? parsed.hiddenIds.filter((x): x is string => typeof x === 'string')
+            ? parsed.hiddenIds.filter((x): x is string => typeof x === 'string').slice(0, 1000)
             : [],
         };
       }

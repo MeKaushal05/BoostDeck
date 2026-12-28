@@ -61,6 +61,14 @@ const SYSTEM_EXES = new Set([
   'windowsterminal.exe',
   'wt.exe',
   'openconsole.exe',
+  'consent.exe',
+  'reg.exe',
+  'sc.exe',
+  'bcdedit.exe',
+  'vssadmin.exe',
+  'winver.exe',
+  'net.exe',
+  'netsh.exe',
   'wlanext.exe',
   'ngciso.exe',
   'sgrmbroker.exe',
@@ -169,7 +177,7 @@ const DRIVER_SUBSTRINGS = ['realtek', 'nahimic', 'dolby', 'synaptics', 'nvdispla
 export function normalizeExeKey(exeName: string): string {
   const trimmed = exeName.trim().toLowerCase();
   const base = trimmed.split(/[/\\]/).pop() ?? trimmed;
-  return base;
+  return base.replace(/[. ]+$/, '');
 }
 
 export interface ProcessLockContext {

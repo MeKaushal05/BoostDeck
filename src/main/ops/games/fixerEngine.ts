@@ -399,14 +399,30 @@ export async function runFixRecipe(
   return { recipeId: recipe.id, steps, pendingCacheConfirmation };
 }
 
+const ALLOWED_COMPAT_SUBKEYS = new Set([
+  APP_COMPAT_LAYERS_SUBKEY.toLowerCase(),
+  GPU_PREFERENCES_SUBKEY.toLowerCase(),
+]);
+
 export async function revertCompatFixJournalEntry(
   entry: JournalEntry,
   options: { exec?: ExecRunner; force?: boolean } = {},
 ): Promise<{ status: 'reverted' | 'conflict'; note?: string }> {
   const prev = entry.previous as CompatFixJournalData;
   const applied = entry.applied as CompatFixJournalData;
+  if (
+    prev?.hive !== 'HKCU' ||
+    typeof prev.subKey !== 'string' ||
+    !ALLOWED_COMPAT_SUBKEYS.has(prev.subKey.toLowerCase()) ||
+    typeof prev.valueName !== 'string' ||
+    !/\.exe$/i.test(prev.valueName) ||
+    prev.valueName.startsWith('/') ||
+    prev.valueName.startsWith('-')
+  ) {
+    throw new Error('Rejected compat-fix journal entry outside HKCU allowlisted keys.');
+  }
   const target: RegKeyTarget = {
-    hive: prev.hive,
+    hive: 'HKCU',
     subKey: prev.subKey,
     valueName: prev.valueName,
   };

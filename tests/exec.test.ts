@@ -235,5 +235,78 @@ describe('exec.ts security and dry-run', () => {
         ExecSecurityError,
       );
     }
+
+    // Strict value-name, type, and range checks (blocks IFEO Debugger, wrong types, flag-like /v, query traversal)
+    await expect(
+      runExec('reg.exe', [
+        'add',
+        'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\cmd.exe',
+        '/v',
+        'Debugger',
+        '/t',
+        'REG_SZ',
+        '/d',
+        'C:\\evil.exe',
+        '/f',
+      ]),
+    ).rejects.toThrow(ExecSecurityError);
+    await expect(
+      runExec('reg.exe', [
+        'add',
+        'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\game.exe\\PerfOptions',
+        '/v',
+        'CpuPriorityClass',
+        '/t',
+        'REG_DWORD',
+        '/d',
+        '9',
+        '/f',
+      ]),
+    ).rejects.toThrow(ExecSecurityError);
+    await expect(
+      runExec('reg.exe', [
+        'add',
+        'HKCU\\Software\\Microsoft\\GameBar',
+        '/v',
+        'AutoGameModeEnabled',
+        '/t',
+        'REG_SZ',
+        '/d',
+        '1',
+        '/f',
+      ]),
+    ).rejects.toThrow(ExecSecurityError);
+    await expect(
+      runExec('reg.exe', [
+        'add',
+        'HKCU\\Software\\Microsoft\\GameBar',
+        '/v',
+        'AutoGameModeEnabled',
+        '/t',
+        'REG_DWORD',
+        '/d',
+        '2',
+        '/f',
+      ]),
+    ).rejects.toThrow(ExecSecurityError);
+    await expect(
+      runExec('reg.exe', [
+        'add',
+        'HKCU\\Software\\Microsoft\\GameBar',
+        '/v',
+        '/f',
+        '/t',
+        'REG_DWORD',
+        '/d',
+        '1',
+        '/f',
+      ]),
+    ).rejects.toThrow(ExecSecurityError);
+    await expect(
+      runExec('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\GameBar\\..\\Other', '/v', 'X']),
+    ).rejects.toThrow(ExecSecurityError);
+    await expect(
+      runExec('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\GameBar', '/v', 'X /s']),
+    ).rejects.toThrow(ExecSecurityError);
   });
 });

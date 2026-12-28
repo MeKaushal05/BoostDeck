@@ -310,9 +310,28 @@ export async function toggleStartupItem(
   }
 }
 
+const ALLOWED_STARTUP_APPROVED_SUBKEYS = new Set([
+  'software\\microsoft\\windows\\currentversion\\explorer\\startupapproved\\run',
+  'software\\microsoft\\windows\\currentversion\\explorer\\startupapproved\\run32',
+  'software\\microsoft\\windows\\currentversion\\explorer\\startupapproved\\startupfolder',
+]);
+const PROTECTED_TASK_RE =
+  /(defender|msmpeng|securityhealth|smartscreen|windowsupdate|vanguard|battleye|easyanticheat|anticheat)/i;
+
 export async function revertStartupEntry(entry: JournalEntry, exec?: ExecRunner): Promise<void> {
   if (entry.kind === 'startup') {
     const prev = entry.previous as StartupJournalPrevious;
+    if (
+      (prev.hive !== 'HKCU' && prev.hive !== 'HKLM') ||
+      typeof prev.approvedSubKey !== 'string' ||
+      !ALLOWED_STARTUP_APPROVED_SUBKEYS.has(prev.approvedSubKey.toLowerCase()) ||
+      typeof prev.valueName !== 'string' ||
+      !prev.valueName ||
+      prev.valueName.startsWith('/') ||
+      prev.valueName.startsWith('-')
+    ) {
+      throw new Error('Rejected startup journal entry outside StartupApproved allowlist.');
+    }
     await restoreRegistryValue(
       { hive: prev.hive, subKey: prev.approvedSubKey, valueName: prev.valueName },
       prev.previous,
@@ -322,6 +341,18 @@ export async function revertStartupEntry(entry: JournalEntry, exec?: ExecRunner)
   }
   if (entry.kind === 'task') {
     const prev = entry.previous as TaskJournalPrevious;
+    if (
+      typeof prev.taskPath !== 'string' ||
+      !prev.taskPath.startsWith('\\') ||
+      !prev.taskPath.endsWith('\\') ||
+      prev.taskPath.includes('..') ||
+      prev.taskPath.toLowerCase().startsWith('\\microsoft\\windows\\') ||
+      typeof prev.taskName !== 'string' ||
+      !prev.taskName ||
+      PROTECTED_TASK_RE.test(prev.taskName)
+    ) {
+      throw new Error('Rejected protected or invalid scheduled task journal entry.');
+    }
     await runInternalPowerShell(
       'setScheduledTaskEnabled',
       {

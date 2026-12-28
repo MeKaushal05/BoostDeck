@@ -72,12 +72,23 @@ export interface RulesStore {
   replaceAll(snapshot: BackgroundRulesSnapshot): Promise<BackgroundRulesSnapshot>;
 }
 
+const RESERVED_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_RULES_BYTES = 1 * 1024 * 1024;
+
 function isValidSnapshot(value: unknown): value is BackgroundRulesSnapshot {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const obj = value as Record<string, unknown>;
-  if (obj.schemaVersion !== 1 || !obj.rules || typeof obj.rules !== 'object') return false;
-  for (const v of Object.values(obj.rules as Record<string, unknown>)) {
-    if (!v || typeof v !== 'object') return false;
+  if (
+    obj.schemaVersion !== 1 ||
+    !obj.rules ||
+    typeof obj.rules !== 'object' ||
+    Array.isArray(obj.rules)
+  ) {
+    return false;
+  }
+  for (const [k, v] of Object.entries(obj.rules as Record<string, unknown>)) {
+    if (RESERVED_OBJECT_KEYS.has(k)) continue;
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
     const entry = v as Record<string, unknown>;
     if (typeof entry.rule !== 'string' || !VALID_RULES.has(entry.rule)) return false;
     if (typeof entry.forceClose !== 'boolean') return false;
@@ -93,18 +104,24 @@ export function createRulesStore(
 
   const load = async (): Promise<BackgroundRulesSnapshot> => {
     try {
+      const st = await guard.lstatEntry(filePath);
+      if (!st || !st.isFile || st.isSymbolicLink || st.size > MAX_RULES_BYTES) {
+        return { schemaVersion: 1, rules: {} };
+      }
       const raw = await guard.readFile(filePath, 'utf8');
       const parsed: unknown = JSON.parse(raw.replace(/^\uFEFF/, ''));
       if (isValidSnapshot(parsed)) {
-        // Never honor stale rules for locked items even if edited externally.
-        const sanitized: Record<string, SavedBackgroundRule> = {};
+        // Never honor stale rules for locked items or prototype keys even if edited externally.
+        const sanitized: Record<string, SavedBackgroundRule> = Object.create(null);
         for (const [key, entry] of Object.entries(parsed.rules)) {
+          if (RESERVED_OBJECT_KEYS.has(key)) continue;
           const norm = normalizeExeKey(key);
+          if (!norm || RESERVED_OBJECT_KEYS.has(norm)) continue;
           if (!evaluateProcessLock(norm).locked) {
             sanitized[norm] = entry;
           }
         }
-        return { schemaVersion: 1, rules: sanitized };
+        return { schemaVersion: 1, rules: { ...sanitized } };
       }
     } catch {
       // Missing or malformed file falls back safely to default ("leave everything alone").

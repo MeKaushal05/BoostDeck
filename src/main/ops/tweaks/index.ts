@@ -1,6 +1,11 @@
 import { checkAccountContext } from '../accountCheck';
 import type { ExecRunner } from '../exec';
-import { createJournalStore, type JournalEntry, type JournalStore } from '../journal';
+import {
+  createJournalStore,
+  validateJournalEntryPayload,
+  type JournalEntry,
+  type JournalStore,
+} from '../journal';
 import { gameBarShortcutTweak } from './gameBarShortcut';
 import { gameDvrTweak } from './gameDvr';
 import { gameModeTweak } from './gameMode';
@@ -222,6 +227,15 @@ export async function revertJournalEntry(
       status: 'already-reverted',
       entryId,
       message: 'This change has already been reverted.',
+    };
+  }
+
+  const payloadCheck = validateJournalEntryPayload(entry);
+  if (!payloadCheck.valid) {
+    await journal.markFailed(entry.id, `Rejected invalid journal entry: ${payloadCheck.reason}`);
+    return {
+      status: 'error',
+      message: `Rejected invalid journal entry: ${payloadCheck.reason}`,
     };
   }
 
