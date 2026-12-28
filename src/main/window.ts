@@ -23,6 +23,13 @@ function isSafeHttpsUrl(url: string): boolean {
   }
 }
 
+function resolveWindowIconPath(): string {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'icons', 'app.ico');
+  }
+  return path.join(app.getAppPath(), 'resources', 'icons', 'app.ico');
+}
+
 export function createMainWindow(options: WindowBoundsOptions = {}): BrowserWindow {
   const win = new BrowserWindow({
     width: options.width ?? 1100,
@@ -34,6 +41,7 @@ export function createMainWindow(options: WindowBoundsOptions = {}): BrowserWind
     paintWhenInitiallyHidden: options.paintWhenInitiallyHidden ?? true,
     backgroundColor: '#0F1113',
     title: 'BoostDeck',
+    icon: resolveWindowIconPath(),
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,

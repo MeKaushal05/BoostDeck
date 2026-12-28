@@ -15,7 +15,8 @@ extraResources:
   - from: resources/icons
     to: icons
     filter:
-      - '**/*'
+      - 'app.ico'
+      - 'tray*.png'
 win:
   target:
     - target: nsis
@@ -30,6 +31,12 @@ nsis:
   allowToChangeInstallationDirectory: true
   deleteAppDataOnUninstall: false
   include: build/installer.nsh
+  installerIcon: resources/icons/app.ico
+  uninstallerIcon: resources/icons/app.ico
+  installerHeaderIcon: resources/icons/app.ico
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/uninstallerSidebar.bmp
+  installerHeader: build/installerHeader.bmp
   createDesktopShortcut: always
   createStartMenuShortcut: true
   shortcutName: BoostDeck
