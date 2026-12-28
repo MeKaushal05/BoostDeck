@@ -16,23 +16,35 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Node.js LTS
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 'lts/*'
           cache: 'npm'
 
-      - name: Verify tag matches package.json version
+      - name: Verify tag is on main and matches package.json version
         id: verify_version
         shell: pwsh
+        env:
+          TAG_NAME: ${{ github.ref_name }}
         run: |
-          $tag = "${{ github.ref_name }}"
+          $tag = $env:TAG_NAME
           if (-not $tag.StartsWith('v')) {
             throw "Release tag must start with 'v' (got: $tag)"
           }
           $tagVersion = $tag.Substring(1)
+          if ($tagVersion -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid semantic version tag: $tag"
+          }
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE -ne 0) {
+            throw "Tagged commit is not an ancestor of origin/main."
+          }
           $pkgVersion = (Get-Content -Raw package.json | ConvertFrom-Json).version
           if ($tagVersion -ne $pkgVersion) {
             throw "Tag version ($tagVersion) does not match package.json version ($pkgVersion)."
@@ -82,7 +94,7 @@ jobs:
           Write-Output "installer_sha256=$hash" >> $env:GITHUB_OUTPUT
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: ${{ steps.checksums.outputs.installer_path }}
 
@@ -90,10 +102,14 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+          INSTALLER_PATH: ${{ steps.checksums.outputs.installer_path }}
+          INSTALLER_NAME: ${{ steps.checksums.outputs.installer_name }}
+          INSTALLER_SHA256: ${{ steps.checksums.outputs.installer_sha256 }}
         run: |
-          $tag = "${{ github.ref_name }}"
-          $name = "${{ steps.checksums.outputs.installer_name }}"
-          $hash = "${{ steps.checksums.outputs.installer_sha256 }}"
+          $tag = $env:TAG_NAME
+          $name = $env:INSTALLER_NAME
+          $hash = $env:INSTALLER_SHA256
           $notes = @"
           ## BoostDeck $tag
 
@@ -117,4 +133,4 @@ jobs:
           BoostDeck focuses on control, cleanup, reversible gaming tweaks, and convenience. Actual FPS gains are often modest or situational depending on background load and RAM pressure.
           "@
           Set-Content -LiteralPath release\RELEASE_NOTES.md -Value $notes -Encoding utf8
-          gh release create $tag "${{ steps.checksums.outputs.installer_path }}" "release\SHA256SUMS.txt" --title "BoostDeck $tag" --notes-file "release\RELEASE_NOTES.md"
+          gh release create $tag "$env:INSTALLER_PATH" "release\SHA256SUMS.txt" --title "BoostDeck $tag" --notes-file "release\RELEASE_NOTES.md"
