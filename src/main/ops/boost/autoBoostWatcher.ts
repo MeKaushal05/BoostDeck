@@ -94,5 +94,30 @@ export function createAutoBoostWatcher(options: AutoBoostWatcherOptions): AutoBo
     timer = null;
   };
 
-  return { start, stop, pollOnce };
+  const unsubscribe = options.settingsStore.subscribe((settings) => {
+    if (settings.autoBoostEnabled) {
+      start();
+    } else {
+      activeAutoGame = null;
+      stop();
+    }
+  });
+
+  const initAndStart = () => {
+    void options.settingsStore
+      .load()
+      .then((settings) => {
+        if (settings.autoBoostEnabled) start();
+      })
+      .catch(() => undefined);
+  };
+
+  return {
+    start: initAndStart,
+    stop: () => {
+      unsubscribe();
+      stop();
+    },
+    pollOnce,
+  };
 }

@@ -83,5 +83,29 @@ export function createSmartSuggestionsWatcher(
     timer = null;
   };
 
-  return { start, stop, checkOnce };
+  const unsubscribe = options.settingsStore.subscribe((settings) => {
+    if (settings.smartSuggestionsEnabled) {
+      start();
+    } else {
+      stop();
+    }
+  });
+
+  const initAndStart = () => {
+    void options.settingsStore
+      .load()
+      .then((settings) => {
+        if (settings.smartSuggestionsEnabled) start();
+      })
+      .catch(() => undefined);
+  };
+
+  return {
+    start: initAndStart,
+    stop: () => {
+      unsubscribe();
+      stop();
+    },
+    checkOnce,
+  };
 }

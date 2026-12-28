@@ -1,29 +1,71 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { RotateCcw } from 'lucide-react';
 import { WindowChrome, type NavRouteId } from './components/WindowChrome';
 import { CommandPalette } from './components/CommandPalette';
 import { Button } from './components/Primitives';
-import { DesignSystemPreview } from './previews/DesignSystemPreview';
-import { BoostPreview } from './previews/BoostPreview';
 import { BoostPage } from './pages/BoostPage';
-import { BackgroundPreview } from './previews/BackgroundPreview';
-import { BackgroundPage } from './pages/BackgroundPage';
-import { ArcadePage } from './pages/ArcadePage';
-import { CleanPage } from './pages/CleanPage';
-import { CleanPreview } from './previews/CleanPreview';
-import { DiagnosePage } from './pages/DiagnosePage';
-import { DiagnosePreview } from './previews/DiagnosePreview';
-import { DiscoverPage } from './pages/DiscoverPage';
-import { FixerPage } from './pages/FixerPage';
-import { FixerPreview } from './previews/FixerPreview';
-import { LibraryPage } from './pages/LibraryPage';
-import { LibraryPreview } from './previews/LibraryPreview';
-import { SettingsPage } from './pages/SettingsPage';
-import { StoragePage } from './pages/StoragePage';
-import { TweaksPage } from './pages/TweaksPage';
-import { VaultPage } from './pages/VaultPage';
 import { useAppStore } from './store/useAppStore';
+
+const BackgroundPage = lazy(() =>
+  import('./pages/BackgroundPage').then((m) => ({ default: m.BackgroundPage })),
+);
+const LibraryPage = lazy(() =>
+  import('./pages/LibraryPage').then((m) => ({ default: m.LibraryPage })),
+);
+const CleanPage = lazy(() => import('./pages/CleanPage').then((m) => ({ default: m.CleanPage })));
+const FixerPage = lazy(() => import('./pages/FixerPage').then((m) => ({ default: m.FixerPage })));
+const TweaksPage = lazy(() =>
+  import('./pages/TweaksPage').then((m) => ({ default: m.TweaksPage })),
+);
+const DiagnosePage = lazy(() =>
+  import('./pages/DiagnosePage').then((m) => ({ default: m.DiagnosePage })),
+);
+const VaultPage = lazy(() => import('./pages/VaultPage').then((m) => ({ default: m.VaultPage })));
+const StoragePage = lazy(() =>
+  import('./pages/StoragePage').then((m) => ({ default: m.StoragePage })),
+);
+const ArcadePage = lazy(() =>
+  import('./pages/ArcadePage').then((m) => ({ default: m.ArcadePage })),
+);
+const DiscoverPage = lazy(() =>
+  import('./pages/DiscoverPage').then((m) => ({ default: m.DiscoverPage })),
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
+const DesignSystemPreview = lazy(() =>
+  import('./previews/DesignSystemPreview').then((m) => ({ default: m.DesignSystemPreview })),
+);
+
+const DevBoostPreview = import.meta.env.DEV
+  ? lazy(() => import('./previews/BoostPreview').then((m) => ({ default: m.BoostPreview })))
+  : null;
+const DevBackgroundPreview = import.meta.env.DEV
+  ? lazy(() =>
+      import('./previews/BackgroundPreview').then((m) => ({ default: m.BackgroundPreview })),
+    )
+  : null;
+const DevCleanPreview = import.meta.env.DEV
+  ? lazy(() => import('./previews/CleanPreview').then((m) => ({ default: m.CleanPreview })))
+  : null;
+const DevDiagnosePreview = import.meta.env.DEV
+  ? lazy(() => import('./previews/DiagnosePreview').then((m) => ({ default: m.DiagnosePreview })))
+  : null;
+const DevFixerPreview = import.meta.env.DEV
+  ? lazy(() => import('./previews/FixerPreview').then((m) => ({ default: m.FixerPreview })))
+  : null;
+const DevLibraryPreview = import.meta.env.DEV
+  ? lazy(() => import('./previews/LibraryPreview').then((m) => ({ default: m.LibraryPreview })))
+  : null;
+
+function RouteFallback() {
+  return (
+    <div className="flex h-full items-center justify-center p-8 text-[13px] text-[var(--muted)]">
+      Loading…
+    </div>
+  );
+}
 
 const ROUTE_PATHS: Record<NavRouteId, string> = {
   boost: '/',
@@ -76,6 +118,7 @@ function AppShell() {
   const setElevation = useAppStore((s) => s.setElevation);
 
   const [pendingCount, setPendingCount] = useState(0);
+  const [corruptBackupFile, setCorruptBackupFile] = useState<string | null>(null);
   const [restoreNote, setRestoreNote] = useState<string | null>(null);
 
   const loadPendingJournal = useCallback(() => {
@@ -83,7 +126,12 @@ function AppShell() {
     if (!bridge) return;
     bridge.journal
       .listPending()
-      .then((res) => setPendingCount(res.items.length))
+      .then((res) => {
+        setPendingCount(res.items.length);
+        if (res.recoveredFromCorruptFile) {
+          setCorruptBackupFile(res.recoveredFromCorruptFile);
+        }
+      })
       .catch(() => setPendingCount(0));
   }, []);
 
@@ -168,6 +216,21 @@ function AppShell() {
         showDiscover={showDiscover}
         isAdmin={elevation ? elevation.isAdmin : null}
       >
+        {corruptBackupFile && activeRoute !== 'tweaks' && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--warning)]/35 bg-[var(--warning-soft)] px-5 py-2 text-[12px] text-[var(--warning)]"
+          >
+            <span>
+              A corrupted journal file was preserved as{' '}
+              <span className="font-mono-num">{corruptBackupFile}</span> and a clean journal was
+              started.
+            </span>
+            <Button size="sm" variant="secondary" onClick={() => setCorruptBackupFile(null)}>
+              Dismiss
+            </Button>
+          </div>
+        )}
         {pendingCount > 0 && activeRoute !== 'tweaks' && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--warning)]/35 bg-[var(--warning-soft)] px-5 py-2 text-[12px] text-[var(--warning)]">
             <span>
@@ -206,77 +269,94 @@ function AppShell() {
             </div>
           </div>
         )}
-        <Routes>
-          <Route path="/" element={<BoostPage onJournalChanged={loadPendingJournal} />} />
-          <Route
-            path="/preview/boost"
-            element={<BoostPreview key={boostState} initialState={boostState} />}
-          />
-          <Route
-            path="/background"
-            element={<BackgroundPage onJournalChanged={loadPendingJournal} />}
-          />
-          <Route path="/preview/background" element={<BackgroundPreview />} />
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="/" element={<BoostPage onJournalChanged={loadPendingJournal} />} />
+            {DevBoostPreview && (
+              <Route
+                path="/preview/boost"
+                element={<DevBoostPreview key={boostState} initialState={boostState} />}
+              />
+            )}
+            <Route
+              path="/background"
+              element={<BackgroundPage onJournalChanged={loadPendingJournal} />}
+            />
+            {DevBackgroundPreview && (
+              <Route path="/preview/background" element={<DevBackgroundPreview />} />
+            )}
 
-          <Route
-            path="/library"
-            element={
-              <LibraryPage
-                onJournalChanged={loadPendingJournal}
-                onOpenFixer={() => handleSelectRoute('fix')}
+            <Route
+              path="/library"
+              element={
+                <LibraryPage
+                  onJournalChanged={loadPendingJournal}
+                  onOpenFixer={() => handleSelectRoute('fix')}
+                />
+              }
+            />
+            {DevLibraryPreview && <Route path="/preview/library" element={<DevLibraryPreview />} />}
+            <Route path="/clean" element={<CleanPage />} />
+            {DevCleanPreview && <Route path="/preview/clean" element={<DevCleanPreview />} />}
+            <Route path="/fix" element={<FixerPage onJournalChanged={loadPendingJournal} />} />
+            {DevFixerPreview && <Route path="/preview/fix" element={<DevFixerPreview />} />}
+            <Route
+              path="/tweaks"
+              element={
+                <TweaksPage
+                  onJournalChanged={loadPendingJournal}
+                  onOpenFixer={() => handleSelectRoute('fix')}
+                />
+              }
+            />
+            <Route path="/diagnose" element={<DiagnosePage />} />
+            {DevDiagnosePreview && (
+              <Route path="/preview/diagnose" element={<DevDiagnosePreview />} />
+            )}
+            <Route path="/vault" element={<VaultPage />} />
+            <Route path="/storage" element={<StoragePage />} />
+            <Route path="/arcade" element={<ArcadePage />} />
+            <Route
+              path="/discover"
+              element={
+                showDiscover ? (
+                  <DiscoverPage
+                    onDisable={() => {
+                      setShowDiscover(false);
+                      handleSelectRoute('boost');
+                    }}
+                  />
+                ) : (
+                  <Navigate to="/" replace />
+                )
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <SettingsPage
+                  theme={theme}
+                  onToggleTheme={toggleTheme}
+                  showDiscover={showDiscover}
+                  onToggleDiscover={setShowDiscover}
+                  versionInfo={versionInfo}
+                  elevation={elevation}
+                  onRefreshIpc={loadIpcInfo}
+                  onOpenDesignSystem={() => handleSelectRoute('design-system')}
+                  onJournalChanged={loadPendingJournal}
+                />
+              }
+            />
+            <Route path="/design-system" element={<DesignSystemPreview theme={theme} />} />
+            {import.meta.env.DEV && (
+              <Route
+                path="/preview/design-system"
+                element={<DesignSystemPreview theme={theme} />}
               />
-            }
-          />
-          <Route path="/preview/library" element={<LibraryPreview />} />
-          <Route path="/clean" element={<CleanPage />} />
-          <Route path="/preview/clean" element={<CleanPreview />} />
-          <Route path="/fix" element={<FixerPage onJournalChanged={loadPendingJournal} />} />
-          <Route path="/preview/fix" element={<FixerPreview />} />
-          <Route
-            path="/tweaks"
-            element={
-              <TweaksPage
-                onJournalChanged={loadPendingJournal}
-                onOpenFixer={() => handleSelectRoute('fix')}
-              />
-            }
-          />
-          <Route path="/diagnose" element={<DiagnosePage />} />
-          <Route path="/preview/diagnose" element={<DiagnosePreview />} />
-          <Route path="/vault" element={<VaultPage />} />
-          <Route path="/storage" element={<StoragePage />} />
-          <Route path="/arcade" element={<ArcadePage />} />
-          <Route
-            path="/discover"
-            element={
-              <DiscoverPage
-                onDisable={() => {
-                  setShowDiscover(false);
-                  handleSelectRoute('boost');
-                }}
-              />
-            }
-          />
-          <Route
-            path="/settings"
-            element={
-              <SettingsPage
-                theme={theme}
-                onToggleTheme={toggleTheme}
-                showDiscover={showDiscover}
-                onToggleDiscover={setShowDiscover}
-                versionInfo={versionInfo}
-                elevation={elevation}
-                onRefreshIpc={loadIpcInfo}
-                onOpenDesignSystem={() => handleSelectRoute('design-system')}
-                onJournalChanged={loadPendingJournal}
-              />
-            }
-          />
-          <Route path="/design-system" element={<DesignSystemPreview theme={theme} />} />
-          <Route path="/preview/design-system" element={<DesignSystemPreview theme={theme} />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            )}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </WindowChrome>
 
       <CommandPalette

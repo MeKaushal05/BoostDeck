@@ -7,6 +7,10 @@ directories:
 files:
   - out/**/*
   - package.json
+  - '!node_modules/**'
+  - node_modules/systeminformation/**/*
+electronLanguages:
+  - en-US
 extraResources:
   - from: resources/icons
     to: icons
