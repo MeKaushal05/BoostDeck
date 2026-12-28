@@ -4,7 +4,7 @@ import { createRulesStore } from './ops/background/rulesStore';
 import { createAutoBoostWatcher } from './ops/boost/autoBoostWatcher';
 import { createBoostEngine } from './ops/boost/boostEngine';
 import { createSmartSuggestionsWatcher } from './ops/boost/smartSuggestions';
-import { createJournalStore } from './ops/journal';
+import { createJournalStore, migrateLegacyJournal } from './ops/journal';
 import { getDefaultPrivacyGuard } from './ops/privacyGuard';
 import { createSettingsStore } from './ops/settings';
 import { createBoostTray, type BoostTrayController } from './tray';
@@ -242,6 +242,14 @@ if (!singleInstanceLock) {
     installCspHeaders();
 
     const journal = createJournalStore();
+    if (
+      process.platform === 'win32' &&
+      process.env.BOOSTDECK_DRY_RUN !== '1' &&
+      process.env.APPDATA
+    ) {
+      const legacyJournalPath = path.join(process.env.APPDATA, 'BoostDeck', 'journal.json');
+      await migrateLegacyJournal(legacyJournalPath, journal).catch(() => undefined);
+    }
     const rulesStore = createRulesStore();
     const settingsStore = createSettingsStore();
     const boostEngine = createBoostEngine({

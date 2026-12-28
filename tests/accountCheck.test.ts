@@ -58,4 +58,20 @@ describe('accountCheck.ts', () => {
       if (orig) Object.defineProperty(process, 'platform', orig);
     }
   });
+
+  it('fails closed when account context lookup throws', async () => {
+    const orig = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const runner: ExecRunner = vi.fn(async () => {
+      throw new Error('WMI unavailable');
+    });
+
+    try {
+      const ctx = await checkAccountContext(runner);
+      expect(ctx.mismatch).toBe(true);
+      expect(ctx.reason).toMatch(/Unable to verify/i);
+    } finally {
+      if (orig) Object.defineProperty(process, 'platform', orig);
+    }
+  });
 });

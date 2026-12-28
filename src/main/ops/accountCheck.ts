@@ -84,14 +84,16 @@ export async function checkAccountContext(exec?: ExecRunner): Promise<AccountCon
       interactiveSids,
       mismatch: false,
     };
-  } catch {
-    // If WMI/CIM is unavailable, do not falsely lock out the user; report unknown safely.
+  } catch (err) {
+    // Fail closed when WMI/CIM cannot confirm the elevated token matches the signed-in user.
+    const detail = err instanceof Error ? err.message : String(err);
     return {
       currentUser: process.env.USERNAME ?? 'unknown',
       currentSid: null,
       interactiveUsers: [],
       interactiveSids: [],
-      mismatch: false,
+      mismatch: true,
+      reason: `Unable to verify whether the elevated account matches the signed-in user (${detail}). Refusing per-user changes to protect the wrong account.`,
     };
   }
 }

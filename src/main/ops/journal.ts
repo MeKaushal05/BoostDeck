@@ -576,6 +576,102 @@ export function getDefaultJournalPath(): string {
   return path.join(getDefaultPrivilegedStateDir(), 'journal.json');
 }
 
+export interface LegacyMigrationResult {
+  migratedCount: number;
+  droppedCount: number;
+  backupFile?: string;
+}
+
+/**
+ * Safely migrates a legacy `%APPDATA%\BoostDeck\journal.json` into the target
+ * (admin-ACL `%PROGRAMDATA%\BoostDeck\journal.json`) store. Refuses symlinks
+ * and oversized files, keeps ONLY entries passing strict payload validation,
+ * drops invalid entries, deduplicates by ID, and archives the legacy file.
+ */
+export async function migrateLegacyJournal(
+  legacyPath: string,
+  targetStore: JournalStore,
+): Promise<LegacyMigrationResult> {
+  if (path.resolve(legacyPath).toLowerCase() === path.resolve(targetStore.filePath).toLowerCase()) {
+    return { migratedCount: 0, droppedCount: 0 };
+  }
+  let fileSize: number | null;
+  try {
+    fileSize = await assertNotSymlinkFile(legacyPath);
+  } catch {
+    return { migratedCount: 0, droppedCount: 0 };
+  }
+  if (fileSize === null || fileSize === 0) {
+    return { migratedCount: 0, droppedCount: 0 };
+  }
+  if (fileSize > MAX_JOURNAL_BYTES) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backupFile = `journal.legacy-oversized.${stamp}.json`;
+    await renameWithRetry(legacyPath, path.join(path.dirname(legacyPath), backupFile)).catch(
+      () => undefined,
+    );
+    return { migratedCount: 0, droppedCount: 1, backupFile };
+  }
+
+  let parsed: unknown;
+  try {
+    const raw = await fs.readFile(legacyPath, 'utf8');
+    parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
+  } catch {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backupFile = `journal.legacy-corrupt.${stamp}.json`;
+    await renameWithRetry(legacyPath, path.join(path.dirname(legacyPath), backupFile)).catch(
+      () => undefined,
+    );
+    return { migratedCount: 0, droppedCount: 1, backupFile };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { migratedCount: 0, droppedCount: 1 };
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (obj.schemaVersion !== 1 || !Array.isArray(obj.entries)) {
+    return { migratedCount: 0, droppedCount: 1 };
+  }
+
+  const validEntries: JournalEntry[] = [];
+  let droppedCount = 0;
+  for (const item of obj.entries.slice(0, MAX_JOURNAL_ENTRIES)) {
+    if (isValidEntry(item)) {
+      validEntries.push(item);
+    } else {
+      droppedCount += 1;
+    }
+  }
+  if (obj.entries.length > MAX_JOURNAL_ENTRIES) {
+    droppedCount += obj.entries.length - MAX_JOURNAL_ENTRIES;
+  }
+
+  const current = await targetStore.load();
+  const seenIds = new Set(current.entries.map((e) => e.id));
+  let migratedCount = 0;
+  for (const entry of validEntries) {
+    if (seenIds.has(entry.id)) continue;
+    if (current.entries.length >= MAX_JOURNAL_ENTRIES) {
+      droppedCount += 1;
+      continue;
+    }
+    current.entries.push(entry);
+    seenIds.add(entry.id);
+    migratedCount += 1;
+  }
+  if (migratedCount > 0) {
+    await writeAtomicJson(targetStore.filePath, current);
+  }
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const backupFile = `journal.migrated.${stamp}.json`;
+  await renameWithRetry(legacyPath, path.join(path.dirname(legacyPath), backupFile)).catch(
+    () => undefined,
+  );
+  return { migratedCount, droppedCount, backupFile };
+}
+
 export function createJournalStore(filePath?: string): JournalStore {
   const resolvedPath = filePath ?? getDefaultJournalPath();
   let lastRecoveredCorruptFile: string | undefined;

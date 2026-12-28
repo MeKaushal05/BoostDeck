@@ -16,9 +16,9 @@ Only exception: the Vault copies save/config folders for a game the user explici
 
 ## What data the app keeps
 
-Everything stays on the PC in `%APPDATA%/BoostDeck/`: settings, change journal, background rules, game profiles, arcade progress. No account, no sign-in, no analytics, no ads.
+Privileged rollback state (`journal.json`, `boost-session.json`) is stored under `%PROGRAMDATA%/BoostDeck/` (admin-only write ACL when elevated); user preferences stay in `%APPDATA%/BoostDeck/`. No account, no sign-in, no analytics, no ads.
 
-Network use is opt-in and limited to: update check, ping and server tests, Discover. Process names, game names and playtime are never sent anywhere.
+Network use is opt-in and limited to: user-initiated ping and server status links, and the opt-in Discover feed (off by default). Process names, game names and playtime are never sent anywhere.
 
 ## Control and transparency
 
@@ -30,10 +30,9 @@ Network use is opt-in and limited to: update check, ping and server tests, Disco
 ## How releases earn trust
 
 - 100% open source (MIT), readable code, no obfuscation.
-- Built by GitHub Actions from tagged commits; release page lists SHA-256 checksums for each installer.
-- Link to a VirusTotal scan in each release's notes.
-- Dependencies pinned, `npm audit` in CI, a published list of third-party packages.
-- Installer is unsigned at first; the README explains the SmartScreen warning and how to verify the checksum. Signing can be added later.
+- Built by GitHub Actions from tagged commits on `main`; release page lists SHA-256 checksums and build provenance attestation for each installer.
+- Dependencies locked via `package-lock.json`; `npm audit` (production `high+`) and CodeQL run in CI.
+- Installer is unsigned at first; the README explains the SmartScreen warning and how to verify the checksum. Signing and automated release SBOM/VirusTotal notes can be added later.
 - `SECURITY.md` explains how to report problems.
 - No bundled extras, no toolbars, no "recommended" software at install.
 

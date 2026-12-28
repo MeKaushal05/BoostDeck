@@ -7,6 +7,7 @@ import {
   createJournalStore,
   MAX_JOURNAL_BYTES,
   MAX_JOURNAL_ENTRIES,
+  migrateLegacyJournal,
   validateJournalEntryPayload,
 } from '../src/main/ops/journal';
 import { revertAnyJournalEntry } from '../src/main/ops/journalDispatcher';
@@ -332,5 +333,94 @@ describe('journal.ts atomic persistence, validation, and recovery', () => {
 
     const snapshot = await store.load();
     expect(snapshot.entries.filter((e) => e.status === 'expired')).toHaveLength(2);
+  });
+
+  it('migrates legacy APPDATA journal keeping only valid entries and dropping invalid ones', async () => {
+    const legacyDir = path.join(dir, 'legacy-appdata');
+    const newDir = path.join(dir, 'programdata');
+    await fs.mkdir(legacyDir, { recursive: true });
+    await fs.mkdir(newDir, { recursive: true });
+
+    const legacyPath = path.join(legacyDir, 'journal.json');
+    const targetStore = createJournalStore(path.join(newDir, 'journal.json'));
+
+    await fs.writeFile(
+      legacyPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        entries: [
+          {
+            id: 'valid-gm-1',
+            kind: 'tweak',
+            subjectId: 'game-mode',
+            label: 'Windows Game Mode',
+            timestamp: '2026-12-20T00:00:00.000Z',
+            previous: { autoGameModeEnabled: { exists: true, type: 'REG_DWORD', data: '0' } },
+            applied: { autoGameModeEnabled: { exists: true, type: 'REG_DWORD', data: '1' } },
+            status: 'pending',
+          },
+          {
+            id: 'invalid-ifeo-debugger',
+            kind: 'compat-fix',
+            subjectId: 'x',
+            label: 'Hostile',
+            timestamp: '2026-12-20T00:00:00.000Z',
+            previous: {
+              hive: 'HKLM',
+              subKey:
+                'SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\cmd.exe',
+              valueName: 'Debugger',
+              value: { exists: true, type: 'REG_SZ', data: 'C:\\evil.exe' },
+            },
+            applied: {
+              hive: 'HKCU',
+              subKey: 'Software\\Microsoft\\DirectX\\UserGpuPreferences',
+              valueName: 'C:\\game.exe',
+              value: { exists: true, type: 'REG_SZ', data: 'GpuPreference=2;' },
+            },
+            status: 'pending',
+          },
+          {
+            id: 'invalid-gm-type',
+            kind: 'tweak',
+            subjectId: 'game-mode',
+            label: 'Wrong Type',
+            timestamp: '2026-12-20T00:00:00.000Z',
+            previous: { autoGameModeEnabled: { exists: true, type: 'REG_SZ', data: 'evil' } },
+            applied: { autoGameModeEnabled: { exists: true, type: 'REG_DWORD', data: '1' } },
+            status: 'pending',
+          },
+          {
+            id: 'invalid-task-defender',
+            kind: 'task',
+            subjectId: 't',
+            label: 'Defender',
+            timestamp: '2026-12-20T00:00:00.000Z',
+            previous: {
+              taskPath: '\\Microsoft\\Windows\\Windows Defender\\',
+              taskName: 'Windows Defender Scheduled Scan',
+              enabled: false,
+            },
+            applied: { enabled: true },
+            status: 'pending',
+          },
+        ],
+      }),
+      'utf8',
+    );
+
+    const migration = await migrateLegacyJournal(legacyPath, targetStore);
+    expect(migration.migratedCount).toBe(1);
+    expect(migration.droppedCount).toBe(3);
+    expect(migration.backupFile).toMatch(/^journal\.migrated\..+\.json$/);
+
+    const loaded = await targetStore.load();
+    expect(loaded.entries.map((e) => e.id)).toEqual(['valid-gm-1']);
+    expect(
+      await fs.access(legacyPath).then(
+        () => true,
+        () => false,
+      ),
+    ).toBe(false);
   });
 });

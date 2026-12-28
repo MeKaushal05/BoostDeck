@@ -147,7 +147,7 @@ describe('launcher detectors with fixtures and privacyGuard', () => {
 
     const mockExec: ExecRunner = async (_cmd, args) => {
       const target = args[1] ?? '';
-      if (target.includes('EA Games')) {
+      if (target === 'HKLM\\SOFTWARE\\EA Games') {
         return {
           command: 'reg.exe',
           args,
@@ -158,7 +158,7 @@ describe('launcher detectors with fixtures and privacyGuard', () => {
           durationMs: 1,
         };
       }
-      if (target.includes('Ubisoft')) {
+      if (target === 'HKLM\\SOFTWARE\\WOW6432Node\\Ubisoft\\Launcher\\Installs') {
         return {
           command: 'reg.exe',
           args,
@@ -169,7 +169,7 @@ describe('launcher detectors with fixtures and privacyGuard', () => {
           durationMs: 1,
         };
       }
-      if (target.includes('GOG.com')) {
+      if (target === 'HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games') {
         return {
           command: 'reg.exe',
           args,

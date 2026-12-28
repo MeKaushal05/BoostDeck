@@ -723,6 +723,8 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
           matchedRule: 'hardlink-or-symlink',
         });
       }
+      // Accepted Windows limitation (CodeQL js/file-system-race): Node.js on Windows lacks
+      // FD-relative openat/O_NOFOLLOW semantics, so lstat precedes readFile on the canonical path.
       return fs.readFile(safe, { encoding });
     },
     async readFileBuffer(targetPath: string) {
@@ -736,6 +738,8 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
           matchedRule: 'hardlink-or-symlink',
         });
       }
+      // Accepted Windows limitation (CodeQL js/file-system-race): Node.js on Windows lacks
+      // FD-relative openat/O_NOFOLLOW semantics, so lstat precedes readFile on the canonical path.
       return fs.readFile(safe);
     },
     async listDir(targetPath: string) {
@@ -817,6 +821,8 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
       if (writeOpts?.ensureParentDir) {
         await fs.mkdir(path.dirname(safe), { recursive: true });
       }
+      // Accepted limitation (CodeQL js/insecure-temporary-file): central guarded writer;
+      // callers pass explicit paths validated by assertPathAllowed, never unvalidated temp names.
       await fs.writeFile(safe, data);
     },
     async deletePath(targetPath: string, deleteOpts) {

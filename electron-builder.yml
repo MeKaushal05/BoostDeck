@@ -18,7 +18,9 @@ electronFuses:
   enableNodeCliInspectArguments: false
   enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true
-  grantFileProtocolExtraPrivileges: false
+  # Required while the renderer is loaded via win.loadFile() from app.asar;
+  # setting this to false causes ERR_FILE_NOT_FOUND on startup.
+  grantFileProtocolExtraPrivileges: true
 extraResources:
   - from: resources/icons
     to: icons

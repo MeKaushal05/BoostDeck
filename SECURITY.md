@@ -6,7 +6,7 @@ Please **do not** report security vulnerabilities in public GitHub issues or dis
 
 Report them privately through GitHub Security Advisories:
 
-- Open a private advisory at `https://github.com/MeKaushal05/BoostDeck/security/advisories/new`
+- Open a private advisory at `https://github.com/MeKaushal05/BoostDeck/security/advisories/new` _(if private vulnerability reporting is not yet enabled on the repository, check the repository's Security tab)_
 
 Include:
 
