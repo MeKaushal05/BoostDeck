@@ -23,17 +23,17 @@ export function Button({
 
   const variantClass =
     variant === 'primary'
-      ? 'bg-[var(--signal)] text-[var(--signal-ink)] font-semibold hover:bg-[var(--signal-hover)] border border-transparent'
+      ? 'bg-[var(--signal)] text-[var(--signal-ink)] font-semibold hover:bg-[var(--signal-hover)] border border-transparent disabled:bg-[var(--raised)] disabled:text-[var(--muted)] disabled:border-[var(--line)] disabled:font-medium disabled:opacity-80'
       : variant === 'danger'
-        ? 'bg-[var(--danger-soft)] text-[var(--danger)] border border-[var(--danger)]/40 hover:bg-[var(--danger)]/20 font-medium'
+        ? 'bg-[var(--danger-soft)] text-[var(--danger)] border border-[var(--danger)]/40 hover:bg-[var(--danger)]/20 font-medium disabled:opacity-45'
         : variant === 'ghost'
-          ? 'bg-transparent text-[var(--text-secondary)] border border-transparent hover:bg-[var(--hover)] hover:text-[var(--text)] font-medium'
-          : 'bg-[var(--raised)] text-[var(--text)] border border-[var(--line-strong)] hover:bg-[var(--hover)] font-medium';
+          ? 'bg-transparent text-[var(--text-secondary)] border border-transparent hover:bg-[var(--hover)] hover:text-[var(--text)] font-medium disabled:opacity-45'
+          : 'bg-[var(--raised)] text-[var(--text)] border border-[var(--line-strong)] hover:bg-[var(--hover)] font-medium disabled:opacity-45';
 
   return (
     <button
       type={type}
-      className={`inline-flex shrink-0 items-center justify-center rounded-[6px] transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] active:translate-y-px disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none ${sizeClass} ${variantClass} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-[6px] transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] active:translate-y-px disabled:pointer-events-none cursor-pointer select-none ${sizeClass} ${variantClass} ${className}`}
       {...props}
     >
       {leadingIcon}
@@ -103,10 +103,10 @@ export function Checkbox({
       }}
       className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors duration-150 ${
         disabled
-          ? 'cursor-not-allowed border-[var(--line)] bg-[var(--bg)] opacity-45'
+          ? 'cursor-not-allowed border-[var(--line-strong)] bg-[var(--bg)] opacity-60'
           : checked || indeterminate
             ? 'cursor-pointer border-[var(--signal-border)] bg-[var(--signal)] text-[var(--signal-ink)]'
-            : 'cursor-pointer border-[var(--line-strong)] bg-[var(--bg)] hover:border-[var(--muted)]'
+            : 'cursor-pointer border-[var(--muted)]/80 bg-[var(--bg)] hover:border-[var(--text-secondary)]'
       }`}
     >
       {checked && !indeterminate && <Check size={12} strokeWidth={2.5} />}

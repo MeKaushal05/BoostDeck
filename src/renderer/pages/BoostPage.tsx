@@ -149,11 +149,13 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
     };
   }, []);
 
-  // Poll lightweight CPU/RAM sparklines every 2 seconds.
+  // Poll lightweight CPU/RAM sparklines every 2 seconds only while window is visible.
   useEffect(() => {
     const bridge = window.boostdeck;
     if (!bridge) return;
-    const id = window.setInterval(() => {
+    let visible = !document.hidden;
+    let timer: number | null = null;
+    const poll = () => {
       bridge.boost
         .getTelemetry()
         .then((sample) => {
@@ -161,8 +163,35 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
           setRamSeries((prev) => [...prev.slice(-17), sample.ramUsedPct]);
         })
         .catch(() => undefined);
-    }, 2000);
-    return () => window.clearInterval(id);
+    };
+    const startTimer = () => {
+      if (timer !== null || !visible) return;
+      timer = window.setInterval(poll, 2000);
+    };
+    const stopTimer = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
+    const handleVisibility = (nextVisible: boolean) => {
+      visible = nextVisible && !document.hidden;
+      if (visible) {
+        poll();
+        startTimer();
+      } else {
+        stopTimer();
+      }
+    };
+    const onDocVisibility = () => handleVisibility(!document.hidden);
+    document.addEventListener('visibilitychange', onDocVisibility);
+    const unsubWin = bridge.window.onVisibilityChanged(handleVisibility);
+    startTimer();
+    return () => {
+      stopTimer();
+      document.removeEventListener('visibilitychange', onDocVisibility);
+      unsubWin();
+    };
   }, []);
 
   // Session elapsed timer synced to persisted startedAt timestamp.
@@ -340,9 +369,10 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
   const dashOffset = circumference * (1 - ringFill);
   const ticks = Array.from({ length: 36 }, (_, i) => i * 10);
 
-  const latestCpu = cpuSeries.at(-1) ?? status?.current.cpuPct ?? 0;
+  const latestCpu = cpuSeries.at(-1) ?? (status ? status.current.cpuPct : null);
   const latestRamPct =
-    ramSeries.at(-1) ?? Number((((totalGb - afterMem.freeGb) / totalGb) * 100).toFixed(1));
+    ramSeries.at(-1) ??
+    (status ? Number((((totalGb - afterMem.freeGb) / totalGb) * 100).toFixed(1)) : null);
 
   const iconForItem = (id: BoostChecklistItemDto['id']) => {
     if (id === 'power') return <Power size={15} strokeWidth={1.5} />;
@@ -359,7 +389,7 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
       actions={
         <Button
           size="sm"
-          variant="ghost"
+          variant="secondary"
           onClick={() => void refreshStatus()}
           disabled={busyMode !== 'idle'}
         >
@@ -391,9 +421,9 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-4 min-[900px]:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-4 min-[900px]:grid-cols-12 min-[1060px]:items-stretch">
         {/* Left focal instrument bay */}
-        <section className="flex flex-col items-center gap-4 rounded-[6px] border border-[var(--line)] bg-[var(--surface)] p-4 min-[900px]:col-span-5">
+        <section className="flex flex-col items-center justify-start gap-3 rounded-[6px] border border-[var(--line)] bg-[var(--surface)] p-3.5 min-[900px]:col-span-5 min-[1060px]:justify-between min-[1060px]:gap-4 min-[1060px]:p-4">
           <div className="flex w-full items-center justify-between text-[12px]">
             <span className="font-display text-[13px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">
               Session Ring
@@ -415,12 +445,12 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
             </Chip>
           </div>
 
-          <div className="relative flex items-center justify-center py-1">
+          <div className="relative flex items-center justify-center py-0 min-[1060px]:py-1">
             <svg
               width="224"
               height="224"
               viewBox="0 0 224 224"
-              className={`transition-[filter] duration-200 ${
+              className={`h-[188px] w-[188px] transition-[filter] duration-200 min-[1060px]:h-[224px] min-[1060px]:w-[224px] ${
                 effectiveMode === 'active' ? 'boost-ring-active' : ''
               }`}
               aria-hidden="true"
@@ -485,17 +515,17 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
                   ? 'Restore previous settings'
                   : 'Hold to apply boost checklist'
               }
-              className="absolute flex h-[156px] w-[156px] flex-col items-center justify-center rounded-full border border-[var(--line)] bg-[var(--bg)] text-center transition-colors hover:bg-[var(--raised)] cursor-pointer select-none disabled:cursor-wait"
+              className="absolute flex h-[132px] w-[132px] flex-col items-center justify-center rounded-full border border-[var(--line)] bg-[var(--bg)] text-center transition-colors hover:bg-[var(--raised)] cursor-pointer select-none disabled:cursor-wait min-[1060px]:h-[156px] min-[1060px]:w-[156px]"
             >
               {effectiveMode === 'idle' && (
                 <>
-                  <span className="font-display text-[28px] font-semibold tracking-[0.04em] text-[var(--text)]">
+                  <span className="font-display text-[24px] font-semibold tracking-[0.04em] text-[var(--text)] min-[1060px]:text-[28px]">
                     BOOST
                   </span>
-                  <span className="mt-1 text-[12px] text-[var(--muted)]">
+                  <span className="mt-0.5 text-[12px] text-[var(--muted)] min-[1060px]:mt-1">
                     {holdProgress > 0 ? 'Keep holding…' : 'Hold to apply'}
                   </span>
-                  <span className="mt-2 font-mono-num text-[12px] font-medium text-[var(--signal-text)]">
+                  <span className="mt-1 font-mono-num text-[12px] font-medium text-[var(--signal-text)] min-[1060px]:mt-2">
                     {status ? `${enabledCount} of ${status.checklist.length} items` : 'Loading…'}
                   </span>
                 </>
@@ -522,9 +552,9 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
             </button>
           </div>
 
-          <div className="w-full space-y-2.5">
+          <div className="w-full space-y-2 min-[1060px]:space-y-2.5">
             <div className="grid grid-cols-2 divide-x divide-[var(--line)] rounded-[6px] border border-[var(--line)] bg-[var(--bg)]">
-              <div className="px-3 py-2.5 text-center">
+              <div className="px-3 py-2 text-center min-[1060px]:py-2.5">
                 <div className="text-[12px] text-[var(--muted)]">Available RAM</div>
                 <div className="mt-0.5 flex items-baseline justify-center gap-1.5 font-mono-num">
                   <span className="text-[18px] font-semibold text-[var(--text)]">
@@ -537,7 +567,7 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
                   )}
                 </div>
               </div>
-              <div className="px-3 py-2.5 text-center">
+              <div className="px-3 py-2 text-center min-[1060px]:py-2.5">
                 <div className="text-[12px] text-[var(--muted)]">Background apps</div>
                 <div className="mt-0.5 flex items-baseline justify-center gap-1.5 font-mono-num">
                   <span className="text-[18px] font-semibold text-[var(--text)]">
@@ -726,7 +756,7 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
                           </button>
                         )}
                       </div>
-                      <div className="truncate text-[12px] leading-snug text-[var(--muted)]">
+                      <div className="text-[12px] leading-snug text-[var(--muted)] break-words">
                         <span className="font-mono-num">
                           {item.before} → {item.after}
                         </span>
@@ -739,7 +769,7 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
                         aria-label="Target power plan"
                         value={status.settings.checklist.preferredPowerPlanGuid ?? ''}
                         onChange={(e) => void handleSelectPowerPlan(e.target.value)}
-                        className="h-7 max-w-[140px] rounded-[4px] border border-[var(--line-strong)] bg-[var(--bg)] px-2 text-[12px] text-[var(--text-secondary)] cursor-pointer"
+                        className="h-7 max-w-[185px] shrink-0 rounded-[4px] border border-[var(--line-strong)] bg-[var(--bg)] px-2 text-[12px] text-[var(--text-secondary)] cursor-pointer"
                       >
                         <option value="" className="bg-[var(--surface)] text-[var(--text)]">
                           Built-in High/Ultimate
@@ -853,7 +883,7 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
                   <Cpu size={14} strokeWidth={1.5} /> CPU load
                 </span>
                 <span className="font-mono-num font-medium text-[var(--text)]">
-                  {latestCpu.toFixed(1)}%
+                  {latestCpu !== null ? `${latestCpu.toFixed(1)}%` : '—'}
                 </span>
               </div>
               <div className="mt-1">
@@ -866,7 +896,7 @@ export function BoostPage({ onJournalChanged }: BoostPageProps) {
                   <MemoryStick size={14} strokeWidth={1.5} /> RAM used
                 </span>
                 <span className="font-mono-num font-medium text-[var(--text)]">
-                  {latestRamPct.toFixed(1)}%
+                  {latestRamPct !== null ? `${latestRamPct.toFixed(1)}%` : '—'}
                 </span>
               </div>
               <div className="mt-1">

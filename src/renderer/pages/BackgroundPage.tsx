@@ -437,7 +437,7 @@ export function BackgroundPage({ onJournalChanged }: BackgroundPageProps) {
         <>
           <Chip tone={activeRuleCount > 0 ? 'signal' : 'neutral'}>{activeRuleCount} rules</Chip>
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
             leadingIcon={<RefreshCw size={14} strokeWidth={1.5} />}
             onClick={handleRefresh}
@@ -563,7 +563,9 @@ export function BackgroundPage({ onJournalChanged }: BackgroundPageProps) {
                   ? 'Filter startup item or source…'
                   : 'Filter service name or description…'
             }
-            className="h-8 w-[220px] rounded-[6px] border border-[var(--line)] bg-[var(--surface)] pl-8 pr-2 text-[12px] text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--signal-border)]"
+            className={`h-8 rounded-[6px] border border-[var(--line)] bg-[var(--surface)] pl-8 pr-2 text-[12px] text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--signal-border)] ${
+              tab === 'services' ? 'w-[260px]' : 'w-[220px]'
+            }`}
           />
         </label>
 

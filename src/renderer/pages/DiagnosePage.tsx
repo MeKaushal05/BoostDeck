@@ -92,18 +92,32 @@ export function DiagnosePage() {
     let active = true;
     const bridge = window.boostdeck;
     if (!bridge) return;
-    Promise.all([
-      bridge.diagnose.getHealth(),
-      bridge.diagnose.getNetworkPrefs(),
-      bridge.app.getElevationStatus(),
-      bridge.background.listProcesses(),
-    ])
-      .then(([h, np, elev, procs]) => {
+
+    // Load lightweight prefs/elevation/processes immediately without waiting for WMI health.
+    bridge.diagnose
+      .getNetworkPrefs()
+      .then((np) => {
+        if (active) setPrefs(np);
+      })
+      .catch(() => undefined);
+    bridge.app
+      .getElevationStatus()
+      .then((elev) => {
+        if (active) setIsAdmin(elev.isAdmin);
+      })
+      .catch(() => undefined);
+    bridge.background
+      .listProcesses()
+      .then((procs) => {
+        if (active) setProcesses(procs);
+      })
+      .catch(() => undefined);
+
+    bridge.diagnose
+      .getHealth()
+      .then((h) => {
         if (!active) return;
         setHealth(h);
-        setPrefs(np);
-        setIsAdmin(elev.isAdmin);
-        setProcesses(procs);
         if (h.cpuLoadPct !== null) setCpuSeries([h.cpuLoadPct]);
         if (h.ramUsedPct !== null) setRamSeries([h.ramUsedPct]);
       })
@@ -115,20 +129,49 @@ export function DiagnosePage() {
     };
   }, []);
 
-  // 1s live sparkline polling while PC Health tab is open (respects prefers-reduced-motion)
+  // 1s live sparkline polling while PC Health tab is open and window is visible.
   useEffect(() => {
     if (tab !== 'health') return;
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return;
     const bridge = window.boostdeck;
     if (!bridge) return;
-    const timer = window.setInterval(() => {
+    let visible = !document.hidden;
+    let timer: number | null = null;
+    const sample = () => {
       void bridge.boost.getTelemetry().then((t) => {
         setCpuSeries((prev) => [...prev.slice(-29), t.cpuPct]);
         setRamSeries((prev) => [...prev.slice(-29), t.ramUsedPct]);
       });
-    }, 1000);
-    return () => window.clearInterval(timer);
+    };
+    const startTimer = () => {
+      if (timer !== null || !visible) return;
+      timer = window.setInterval(sample, 1000);
+    };
+    const stopTimer = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
+    const setVis = (next: boolean) => {
+      visible = next && !document.hidden;
+      if (visible) {
+        sample();
+        startTimer();
+      } else {
+        stopTimer();
+      }
+    };
+    const onDocVis = () => setVis(!document.hidden);
+    document.addEventListener('visibilitychange', onDocVis);
+    const unsubWin = bridge.window.onVisibilityChanged(setVis);
+    startTimer();
+    return () => {
+      stopTimer();
+      document.removeEventListener('visibilitychange', onDocVis);
+      unsubWin();
+    };
   }, [tab]);
 
   const handleAddHost = async () => {
@@ -513,20 +556,25 @@ export function DiagnosePage() {
         {tab === 'fixers' && (
           <div className="space-y-4">
             <section className="divide-y divide-[var(--line)] rounded-[6px] border border-[var(--line)] bg-[var(--surface)]">
-              <div className="flex flex-wrap items-center justify-between gap-4 p-4">
-                <div>
+              <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:flex-nowrap">
+                <div className="min-w-0 flex-1">
                   <h3 className="text-[14px] font-medium text-[var(--text)]">Flush DNS cache</h3>
                   <p className="mt-0.5 text-[12px] text-[var(--muted)]">
                     Runs <code className="font-mono-num">ipconfig.exe /flushdns</code> (requires
                     Administrator on Windows 11). Windows rebuilds DNS entries automatically.
                   </p>
                 </div>
-                <Button size="sm" variant="primary" onClick={() => void handleFlushDns()}>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  className="shrink-0"
+                  onClick={() => void handleFlushDns()}
+                >
                   Flush DNS
                 </Button>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-4 p-4">
-                <div>
+              <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:flex-nowrap">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <h3 className="text-[14px] font-medium text-[var(--text)]">
                       Reset Winsock catalog
@@ -542,6 +590,7 @@ export function DiagnosePage() {
                 <Button
                   size="sm"
                   variant="danger"
+                  className="shrink-0"
                   disabled={!isAdmin}
                   onClick={() => setWinsockConfirmOpen(true)}
                 >

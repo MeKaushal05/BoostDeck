@@ -117,7 +117,7 @@ export function SettingsPage({
             </h2>
             <Button
               size="sm"
-              variant="ghost"
+              variant="secondary"
               leadingIcon={<RefreshCw size={13} strokeWidth={1.5} />}
               onClick={onRefreshIpc}
             >

@@ -14,7 +14,7 @@ import { Button, Checkbox, Chip, ConfirmDialogCard, SkeletonBar } from '../compo
 function formatBytes(bytes: number): string {
   if (bytes <= 0) return '0 B';
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1000 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
@@ -420,7 +420,7 @@ export function CleanPage() {
                                   </span>
                                 )}
                               </div>
-                              <div className="truncate text-[12px] text-[var(--muted)]">
+                              <div className="text-[12px] leading-snug text-[var(--muted)]">
                                 {cleaner.description}
                               </div>
                             </div>
@@ -469,7 +469,7 @@ export function CleanPage() {
                                 <div className="font-medium text-[var(--text-secondary)]">
                                   Allowlisted paths scanned:
                                 </div>
-                                <ul className="mt-0.5 space-y-0.5 font-mono-num text-[var(--muted)] break-all">
+                                <ul className="mt-0.5 space-y-0.5 font-mono-num text-[var(--muted)] break-words">
                                   {cleaner.roots.map((r) => (
                                     <li key={r}>{r}</li>
                                   ))}
@@ -504,7 +504,7 @@ export function CleanPage() {
                                 <div className="font-medium text-[var(--text-secondary)]">
                                   Preview files (first {cleaner.samplePaths.length}):
                                 </div>
-                                <ul className="mt-0.5 max-h-[110px] space-y-0.5 overflow-y-auto font-mono-num text-[var(--muted)] break-all">
+                                <ul className="mt-0.5 max-h-[110px] space-y-0.5 overflow-y-auto font-mono-num text-[var(--muted)] break-words">
                                   {cleaner.samplePaths.map((p) => (
                                     <li key={p}>{p}</li>
                                   ))}

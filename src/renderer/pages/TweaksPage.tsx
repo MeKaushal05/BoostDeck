@@ -229,7 +229,7 @@ export function TweaksPage({ onJournalChanged, onOpenFixer }: TweaksPageProps) {
                     <p className="mt-1 text-[12px] leading-relaxed text-[var(--muted)]">
                       {tweak.meta.description}
                     </p>
-                    <p className="mt-1 break-all font-mono-num text-[12px] text-[var(--text-secondary)]">
+                    <p className="mt-1 break-words font-mono-num text-[12px] text-[var(--text-secondary)]">
                       {tweak.meta.registryPaths.join(' · ')}
                     </p>
                     {note && (

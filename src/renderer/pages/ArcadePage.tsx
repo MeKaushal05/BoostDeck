@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ArcadeSaveStateDto } from '@shared/ipc';
 import { PageShell } from '../components/PageShell';
 import { Button, Chip } from '../components/Primitives';
@@ -74,25 +74,45 @@ export function ArcadePage() {
     };
   }, []);
 
+  const latestStateRef = useRef<ArcadeSaveStateDto | null>(null);
+  const dirtyRef = useRef(false);
+
+  useEffect(() => {
+    latestStateRef.current = state;
+  }, [state]);
+
   const passiveRate = state
     ? RIG_PARTS.reduce((sum, p) => sum + (state.parts[p.id] ?? 0) * p.ratePerSec, 0)
     : 0;
 
   useEffect(() => {
-    if (!state || passiveRate <= 0) return;
+    if (passiveRate <= 0) return;
     const timer = window.setInterval(() => {
       setState((prev) => {
         if (!prev) return prev;
-        const next: ArcadeSaveStateDto = {
+        dirtyRef.current = true;
+        return {
           ...prev,
           credits: prev.credits + passiveRate,
           totalEarned: prev.totalEarned + passiveRate,
         };
-        return next;
       });
     }, 1000);
-    return () => window.clearInterval(timer);
-  }, [passiveRate, state]);
+    const saveTimer = window.setInterval(() => {
+      if (dirtyRef.current && latestStateRef.current) {
+        dirtyRef.current = false;
+        void window.boostdeck?.arcade.save(latestStateRef.current);
+      }
+    }, 10_000);
+    return () => {
+      window.clearInterval(timer);
+      window.clearInterval(saveTimer);
+      if (dirtyRef.current && latestStateRef.current) {
+        dirtyRef.current = false;
+        void window.boostdeck?.arcade.save(latestStateRef.current);
+      }
+    };
+  }, [passiveRate]);
 
   const persist = (next: ArcadeSaveStateDto) => {
     const unlocked = ACHIEVEMENTS.filter((a) => a.check(next)).map((a) => a.id);
