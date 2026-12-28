@@ -42,11 +42,29 @@ export function matchesPattern(fileName: string, patterns: readonly string[]): b
   return patterns.some((pattern) => {
     const p = pattern.trim().toLowerCase();
     if (p === '*' || p === '*.*') return true;
-    const escaped = p
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-      .replace(/\*/g, '.*')
-      .replace(/\?/g, '.');
-    return new RegExp(`^${escaped}$`, 'i').test(lowerName);
+    // Linear-time iterative glob matcher (* and ?) — avoids regex backtracking (ReDoS).
+    let ni = 0;
+    let pi = 0;
+    let starIdx = -1;
+    let matchIdx = 0;
+    while (ni < lowerName.length) {
+      if (pi < p.length && (p[pi] === '?' || p[pi] === lowerName[ni])) {
+        ni += 1;
+        pi += 1;
+      } else if (pi < p.length && p[pi] === '*') {
+        starIdx = pi;
+        matchIdx = ni;
+        pi += 1;
+      } else if (starIdx !== -1) {
+        pi = starIdx + 1;
+        matchIdx += 1;
+        ni = matchIdx;
+      } else {
+        return false;
+      }
+    }
+    while (pi < p.length && p[pi] === '*') pi += 1;
+    return pi === p.length;
   });
 }
 

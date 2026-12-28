@@ -18,8 +18,9 @@ export interface DiscoverFeedDto {
 }
 
 export function isValidDiscoverUrl(url: string): boolean {
+  if (typeof url !== 'string' || /[\0\r\n\t]/.test(url)) return false;
   try {
-    const parsed = new URL(url);
+    const parsed = new URL(url.trim());
     return (
       parsed.protocol === 'https:' &&
       Boolean(parsed.hostname) &&
@@ -97,6 +98,7 @@ export async function fetchDiscoverFeed(options: {
       headers: { Accept: 'application/json' },
       credentials: 'omit',
       cache: 'no-store',
+      redirect: 'error',
     });
     if (!res.ok) {
       return { status: 'error', message: `Feed request failed with HTTP ${res.status}.` };
@@ -105,9 +107,35 @@ export async function fetchDiscoverFeed(options: {
     if (contentLen > maxBytes) {
       return { status: 'error', message: `Feed exceeds maximum allowed size (${maxBytes} bytes).` };
     }
-    const text = await res.text();
-    if (Buffer.byteLength(text, 'utf8') > maxBytes) {
-      return { status: 'error', message: `Feed exceeds maximum allowed size (${maxBytes} bytes).` };
+    let text: string;
+    if (res.body) {
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => undefined);
+            return {
+              status: 'error',
+              message: `Feed exceeds maximum allowed size (${maxBytes} bytes).`,
+            };
+          }
+          chunks.push(value);
+        }
+      }
+      text = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
+    } else {
+      text = await res.text();
+      if (Buffer.byteLength(text, 'utf8') > maxBytes) {
+        return {
+          status: 'error',
+          message: `Feed exceeds maximum allowed size (${maxBytes} bytes).`,
+        };
+      }
     }
     const parsed: unknown = JSON.parse(text);
     return { status: 'ok', feed: validateDiscoverFeed(parsed) };

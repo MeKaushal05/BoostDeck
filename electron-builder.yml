@@ -11,6 +11,14 @@ files:
   - node_modules/systeminformation/**/*
 electronLanguages:
   - en-US
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
 extraResources:
   - from: resources/icons
     to: icons
@@ -28,7 +36,7 @@ win:
 nsis:
   oneClick: false
   perMachine: true
-  allowToChangeInstallationDirectory: true
+  allowToChangeInstallationDirectory: false
   deleteAppDataOnUninstall: false
   include: build/installer.nsh
   installerIcon: resources/icons/app.ico

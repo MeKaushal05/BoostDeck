@@ -48,6 +48,9 @@ export function createMainWindow(options: WindowBoundsOptions = {}): BrowserWind
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      navigateOnDragDrop: false,
       spellcheck: false,
       devTools: !app.isPackaged,
     },
@@ -56,7 +59,7 @@ export function createMainWindow(options: WindowBoundsOptions = {}): BrowserWind
   // Block any unexpected in-window navigation (SPEC Rule 9).
   win.webContents.on('will-navigate', (event, targetUrl) => {
     const allowedOrigins = new Set<string>(['file://']);
-    const devUrl = process.env.ELECTRON_RENDERER_URL;
+    const devUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
     if (devUrl) {
       try {
         allowedOrigins.add(new URL(devUrl).origin);

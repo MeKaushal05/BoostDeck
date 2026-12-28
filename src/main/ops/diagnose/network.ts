@@ -60,7 +60,7 @@ export function isValidPingHost(host: string): boolean {
 }
 
 export function isValidHttpsStatusUrl(url: string): boolean {
-  if (typeof url !== 'string' || !url.trim()) return false;
+  if (typeof url !== 'string' || !url.trim() || /[\0\r\n\t]/.test(url)) return false;
   try {
     const parsed = new URL(url.trim());
     return (

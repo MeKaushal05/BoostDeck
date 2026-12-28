@@ -160,7 +160,7 @@ export function sanitizeLaunchArgs(raw?: string): string | undefined {
   if (trimmed.length > 256) {
     throw new Error('Launch arguments are too long (max 256 characters).');
   }
-  if (/[;&|`$<>\r\n\0]/.test(trimmed)) {
+  if (/[;&|`$<>"\r\n\0]/.test(trimmed)) {
     throw new Error('Launch arguments contain disallowed shell characters.');
   }
   return trimmed;

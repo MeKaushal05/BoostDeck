@@ -161,7 +161,9 @@ export async function detectSteamGames(
       if (IGNORED_APP_NAMES.test(manifest.name)) continue;
       seenAppIds.add(manifest.appId);
 
-      const installDir = path.join(steamappsDir, 'common', manifest.installDirName);
+      const commonRoot = path.resolve(steamappsDir, 'common');
+      const installDir = path.resolve(commonRoot, manifest.installDirName);
+      if (!installDir.toLowerCase().startsWith(`${commonRoot.toLowerCase()}${path.sep}`)) continue;
       const installCheck = await guard.checkPath(installDir, 'list');
       if (!installCheck.allowed) continue;
 

@@ -18,7 +18,14 @@ _boostdeck_skip_restore:
     /SD IDNO IDYES _boostdeck_delete_appdata IDNO _boostdeck_uninit_done
 
 _boostdeck_delete_appdata:
-  RMDir /r "$APPDATA\BoostDeck"
+  ; Refuse recursive deletion if %APPDATA%\BoostDeck was replaced with a symlink/junction (0x400).
+  System::Call 'kernel32::GetFileAttributesW(w "$APPDATA\BoostDeck") i .r0'
+  ${if} $0 != -1
+    IntOp $1 $0 & 0x400
+    ${if} $1 == 0
+      RMDir /r "$APPDATA\BoostDeck"
+    ${endif}
+  ${endif}
 
 _boostdeck_uninit_done:
 !macroend

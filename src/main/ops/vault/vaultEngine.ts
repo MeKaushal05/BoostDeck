@@ -89,11 +89,63 @@ function sanitizeLabel(label: string): string {
   return clean || 'backup';
 }
 
+const RESERVED_DEVICE_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+const RESERVED_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_VAULT_FILE_BYTES = 512 * 1024 * 1024;
+const MAX_VAULT_STORE_BYTES = 2 * 1024 * 1024;
+
 function isSafeRelativePath(rel: string): boolean {
   if (!rel || typeof rel !== 'string') return false;
-  if (rel.includes('\0') || path.isAbsolute(rel) || /^[a-z]:/i.test(rel)) return false;
+  if (rel.includes('\0') || rel.includes(':') || path.isAbsolute(rel) || /^[a-z]:/i.test(rel)) {
+    return false;
+  }
   const parts = rel.split(/[\\/]+/);
-  return parts.length > 0 && parts.every((p) => p.length > 0 && p !== '.' && p !== '..');
+  return (
+    parts.length > 0 &&
+    parts.every(
+      (p) =>
+        p.length > 0 &&
+        p !== '.' &&
+        p !== '..' &&
+        !p.endsWith('.') &&
+        !p.endsWith(' ') &&
+        !RESERVED_DEVICE_RE.test(p),
+    )
+  );
+}
+
+function isProtectedSystemDir(dirPath: string): boolean {
+  const norm = path.resolve(dirPath).toLowerCase();
+  const sysRoots = [
+    process.env.WINDIR,
+    process.env.SystemRoot,
+    process.env.PROGRAMFILES,
+    process.env['PROGRAMFILES(X86)'],
+  ]
+    .filter((x): x is string => Boolean(x))
+    .map((r) => path.resolve(r).toLowerCase());
+  return sysRoots.some(
+    (r) => norm === r || norm.startsWith(r.endsWith(path.sep) ? r : `${r}${path.sep}`),
+  );
+}
+
+async function assertNoJunctionEscape(
+  rootDir: string,
+  relPath: string,
+  guard: PrivacyGuard,
+): Promise<boolean> {
+  const rootStat = await guard.lstatEntry(rootDir).catch(() => null);
+  if (!rootStat || !rootStat.isDirectory || rootStat.isSymbolicLink) return false;
+  const parts = relPath.split(/[\\/]+/).filter(Boolean);
+  let cursor = path.resolve(rootDir);
+  for (const part of parts) {
+    cursor = path.join(cursor, part);
+    const st = await guard.lstatEntry(cursor).catch(() => null);
+    if (!st) break;
+    if (st.isSymbolicLink) return false;
+    if (!isStrictlyInside(st.fullPath, rootStat.fullPath)) return false;
+  }
+  return isStrictlyInside(path.resolve(rootDir, ...parts), rootDir);
 }
 
 function isStrictlyInside(candidate: string, root: string): boolean {
@@ -168,6 +220,9 @@ export async function createVaultBackup(input: {
 }): Promise<{ summary: VaultBackupSummary; manifest: VaultManifest; cloudWarning?: string }> {
   const sourceResolved = path.resolve(input.sourceDir);
   const backupsRoot = resolveVaultBackupsRoot(input.destinationDir);
+  if (isProtectedSystemDir(backupsRoot)) {
+    throw new Error('Vault backups cannot be stored inside Windows or Program Files.');
+  }
   const scopedGuard = makeBackupGuard(sourceResolved, backupsRoot, input.guardEnv);
 
   // Verify both source (copy/list) and destination subfolder (write/list) are allowed (hard-denied secrets stay blocked!).
@@ -189,6 +244,11 @@ export async function createVaultBackup(input: {
   let totalBytes = 0;
 
   for (const file of sourceFiles) {
+    if (file.size > MAX_VAULT_FILE_BYTES) {
+      throw new Error(
+        `File exceeds maximum Vault backup size (${MAX_VAULT_FILE_BYTES / (1024 * 1024)} MB): ${file.relativePath}`,
+      );
+    }
     const destPath = path.join(filesDir, ...file.relativePath.split('/'));
     if (!isStrictlyInside(destPath, filesDir)) {
       throw new Error(`Unsafe relative path refused: ${file.relativePath}`);
@@ -246,6 +306,9 @@ export async function previewVaultRestore(input: {
     throw new Error('Backup folder must be inside a "BoostDeck Backups" directory.');
   }
   const targetDir = path.resolve(input.targetDir);
+  if (isProtectedSystemDir(targetDir)) {
+    throw new Error('Vault restore cannot target Windows or Program Files.');
+  }
   const scopedGuard = makeRestoreGuard(backupsRoot, targetDir, input.guardEnv);
 
   await scopedGuard.assertPathAllowed(backupDir, 'read');
@@ -308,8 +371,17 @@ export async function previewVaultRestore(input: {
     }
 
     const targetFilePath = path.join(targetDir, ...rec.relativePath.split('/'));
-    if (!isStrictlyInside(targetFilePath, targetDir)) {
+    if (
+      !isStrictlyInside(targetFilePath, targetDir) ||
+      !(await assertNoJunctionEscape(targetDir, rec.relativePath, scopedGuard))
+    ) {
       invalidCount += 1;
+      items.push({
+        relativePath: rec.relativePath,
+        status: 'checksum-mismatch',
+        backupSize: backupBuf.length,
+        sha256: rec.sha256,
+      });
       continue;
     }
     const existing = await scopedGuard.lstatEntry(targetFilePath).catch(() => null);
@@ -394,6 +466,9 @@ export async function executeVaultRestore(input: {
   const backupDir = path.resolve(input.backupDir);
   const backupsRoot = path.dirname(backupDir);
   const targetDir = path.resolve(input.targetDir);
+  if (isProtectedSystemDir(targetDir)) {
+    throw new Error('Vault restore cannot target Windows or Program Files.');
+  }
   const scopedGuard = makeRestoreGuard(backupsRoot, targetDir, input.guardEnv);
   const filesDir = path.join(backupDir, 'files');
 
@@ -440,8 +515,15 @@ export async function executeVaultRestore(input: {
   for (const item of preview.items) {
     const src = path.join(filesDir, ...item.relativePath.split('/'));
     const dst = path.join(targetDir, ...item.relativePath.split('/'));
-    if (!isStrictlyInside(src, filesDir) || !isStrictlyInside(dst, targetDir)) {
-      throw new Error(`Unsafe path refused during restore: ${item.relativePath}`);
+    if (
+      !isStrictlyInside(src, filesDir) ||
+      !isStrictlyInside(dst, targetDir) ||
+      !(await assertNoJunctionEscape(filesDir, item.relativePath, scopedGuard)) ||
+      !(await assertNoJunctionEscape(targetDir, item.relativePath, scopedGuard))
+    ) {
+      throw new Error(
+        `Unsafe path or symlink/junction refused during restore: ${item.relativePath}`,
+      );
     }
     const buf = await scopedGuard.readFileBuffer(src);
     if (sha256Hex(buf) !== item.sha256) {
@@ -474,15 +556,52 @@ export function createVaultStore(options: { filePath?: string; guard?: PrivacyGu
 
   const load = async (): Promise<VaultStoreFile> => {
     try {
+      const st = await guard.lstatEntry(filePath);
+      if (!st || !st.isFile || st.isSymbolicLink || st.size > MAX_VAULT_STORE_BYTES) {
+        return { schemaVersion: 1, destinationRoot: null, savedSources: [], backups: [] };
+      }
       const raw = await guard.readFile(filePath, 'utf8');
       const parsed = JSON.parse(raw.replace(/^\uFEFF/, '')) as Partial<VaultStoreFile>;
       if (parsed && parsed.schemaVersion === 1) {
+        const dest =
+          typeof parsed.destinationRoot === 'string' &&
+          parsed.destinationRoot.trim() &&
+          !isProtectedSystemDir(parsed.destinationRoot)
+            ? parsed.destinationRoot
+            : null;
+        const savedSources = Array.isArray(parsed.savedSources)
+          ? parsed.savedSources
+              .filter(
+                (s): s is VaultStoreFile['savedSources'][number] =>
+                  Boolean(s) &&
+                  typeof s === 'object' &&
+                  typeof s.id === 'string' &&
+                  !RESERVED_OBJECT_KEYS.has(s.id) &&
+                  typeof s.label === 'string' &&
+                  typeof s.sourcePath === 'string',
+              )
+              .slice(0, 200)
+          : [];
+        const backups = Array.isArray(parsed.backups)
+          ? parsed.backups
+              .filter(
+                (b): b is VaultBackupSummary =>
+                  Boolean(b) &&
+                  typeof b === 'object' &&
+                  typeof b.backupId === 'string' &&
+                  typeof b.label === 'string' &&
+                  typeof b.backupDir === 'string' &&
+                  typeof b.createdAt === 'string' &&
+                  typeof b.fileCount === 'number' &&
+                  typeof b.totalBytes === 'number',
+              )
+              .slice(0, 500)
+          : [];
         return {
           schemaVersion: 1,
-          destinationRoot:
-            typeof parsed.destinationRoot === 'string' ? parsed.destinationRoot : null,
-          savedSources: Array.isArray(parsed.savedSources) ? parsed.savedSources : [],
-          backups: Array.isArray(parsed.backups) ? parsed.backups : [],
+          destinationRoot: dest,
+          savedSources,
+          backups,
         };
       }
     } catch {

@@ -57,8 +57,12 @@ function buildCsp(devUrl: string | undefined): string {
   ].join('; ');
 }
 
+function getDevRendererUrl(): string | undefined {
+  return !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
+}
+
 function installCspHeaders(): void {
-  const csp = buildCsp(process.env.ELECTRON_RENDERER_URL);
+  const csp = buildCsp(getDevRendererUrl());
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: {
@@ -70,7 +74,7 @@ function installCspHeaders(): void {
 }
 
 async function loadRenderer(win: BrowserWindow, hash = ''): Promise<void> {
-  const devUrl = process.env.ELECTRON_RENDERER_URL;
+  const devUrl = getDevRendererUrl();
   if (devUrl) {
     const target = hash ? `${devUrl}#${hash}` : devUrl;
     await win.loadURL(target);

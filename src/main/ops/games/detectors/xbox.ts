@@ -111,10 +111,16 @@ export async function detectXboxGames(
     const appId = parsed.appId ?? 'App';
     const launchCandidate = `shell:AppsFolder\\${pkg.packageFamilyName}!${appId}`;
     const launchUri = isAllowedLauncherUri(launchCandidate) ? launchCandidate : undefined;
-    const exeName = parsed.executable ? path.basename(parsed.executable) : undefined;
-    const exePath = parsed.executable
-      ? path.join(pkg.installLocation, parsed.executable)
+    const installRoot = path.resolve(pkg.installLocation);
+    const exeCandidate = parsed.executable
+      ? path.resolve(installRoot, parsed.executable)
       : undefined;
+    const exePath =
+      exeCandidate &&
+      exeCandidate.toLowerCase().startsWith(`${installRoot.toLowerCase()}${path.sep}`)
+        ? exeCandidate
+        : undefined;
+    const exeName = exePath ? path.basename(exePath) : undefined;
 
     games.push({
       id: `xbox:${pkg.packageFamilyName}`,

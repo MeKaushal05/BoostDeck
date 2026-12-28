@@ -74,10 +74,16 @@ export async function detectEpicGames(
     const installCheck = await guard.checkPath(item.InstallLocation, 'list');
     if (!installCheck.allowed) continue;
 
-    const exePath = item.LaunchExecutable
-      ? path.join(item.InstallLocation, item.LaunchExecutable)
+    const installRoot = path.resolve(item.InstallLocation);
+    const exeCandidate = item.LaunchExecutable
+      ? path.resolve(installRoot, item.LaunchExecutable)
       : undefined;
-    const exeName = item.LaunchExecutable ? path.basename(item.LaunchExecutable) : undefined;
+    const exePath =
+      exeCandidate &&
+      exeCandidate.toLowerCase().startsWith(`${installRoot.toLowerCase()}${path.sep}`)
+        ? exeCandidate
+        : undefined;
+    const exeName = exePath ? path.basename(exePath) : undefined;
     const appId = item.AppName ?? item.CatalogItemId ?? name.replace(/\.item$/i, '');
 
     let launchUri: string | undefined;

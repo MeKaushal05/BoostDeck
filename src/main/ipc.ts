@@ -88,9 +88,28 @@ function assertTrustedSender(
     !win ||
     win.isDestroyed() ||
     event.sender.id !== win.webContents.id ||
-    (event.senderFrame && event.senderFrame !== win.webContents.mainFrame)
+    !event.senderFrame ||
+    event.senderFrame !== win.webContents.mainFrame
   ) {
     throw new Error('Rejected IPC call from untrusted sender.');
+  }
+  const frameUrl = event.senderFrame.url;
+  if (frameUrl) {
+    const devUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
+    let allowed = false;
+    try {
+      const parsed = new URL(frameUrl);
+      if (parsed.protocol === 'file:') {
+        allowed = true;
+      } else if (devUrl && parsed.origin === new URL(devUrl).origin) {
+        allowed = true;
+      }
+    } catch {
+      allowed = false;
+    }
+    if (!allowed) {
+      throw new Error('Rejected IPC call from untrusted origin.');
+    }
   }
   return win;
 }
@@ -626,7 +645,7 @@ export function registerIpcHandlers(
     if (typeof url !== 'string' || !isValidDiscoverUrl(url)) {
       return { ok: false, message: 'Only valid https:// URLs can be opened.' };
     }
-    await shell.openExternal(url.trim());
+    await shell.openExternal(new URL(url.trim()).href);
     return { ok: true };
   });
 
@@ -1132,7 +1151,7 @@ export function registerIpcHandlers(
     if (typeof url !== 'string' || !isValidHttpsStatusUrl(url)) {
       return { ok: false, message: 'Only valid https:// official status URLs are allowed.' };
     }
-    await shell.openExternal(url.trim());
+    await shell.openExternal(new URL(url.trim()).href);
     return { ok: true };
   });
 

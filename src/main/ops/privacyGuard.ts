@@ -188,6 +188,8 @@ const SHORT_NAME_PATTERNS: Array<{ re: RegExp; label: string }> = [
   { re: /^creden~\d+$/i, label: 'Windows Credentials folder (8.3 alias)' },
 ];
 
+const RESERVED_DEVICE_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+
 function stripExtendedPrefix(p: string): string {
   if (p.startsWith('\\\\?\\UNC\\') || p.startsWith('//?/UNC/')) {
     return `\\\\${p.slice(8)}`;
@@ -195,7 +197,25 @@ function stripExtendedPrefix(p: string): string {
   if (p.startsWith('\\\\?\\') || p.startsWith('//?/')) {
     return p.slice(4);
   }
+  if (p.startsWith('\\\\.\\') || p.startsWith('//./')) {
+    return p.slice(4);
+  }
   return p;
+}
+
+function isBlockedDeviceOrUncAdminPath(rawPath: string): string | null {
+  const trimmed = rawPath.trim();
+  if (/^(?:\\\\\?\\unc\\|\/\/\?\/unc\/|\\\\\.\\|\/\/\.\/)/i.test(trimmed)) {
+    return 'Extended UNC or device namespace path is blocked.';
+  }
+  const stripped = stripExtendedPrefix(trimmed);
+  const segs = stripped.split(/[\\/]+/).filter(Boolean);
+  for (const seg of segs) {
+    if (RESERVED_DEVICE_RE.test(seg.replace(/[. ]+$/, ''))) {
+      return `Reserved Windows device name (${seg}) is blocked.`;
+    }
+  }
+  return null;
 }
 
 function hasAlternateDataStream(rawPath: string): boolean {
@@ -206,9 +226,12 @@ function hasAlternateDataStream(rawPath: string): boolean {
 }
 
 function normalizeForCompare(p: string): string {
-  const stripped = stripExtendedPrefix(path.resolve(p));
+  const stripped = stripExtendedPrefix(path.resolve(p)).normalize('NFKC');
   const unified = stripped.replace(/\\/g, '/').replace(/\/+$/, '');
-  return unified.toLowerCase();
+  const segs = unified
+    .split('/')
+    .map((seg) => (/^[a-z]:$/i.test(seg) ? seg : seg.replace(/[. ]+$/, '')));
+  return segs.join('/').toLowerCase();
 }
 
 function isSameOrInside(candidateNorm: string, rootNorm: string): boolean {
@@ -607,6 +630,16 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
         reason: 'NTFS alternate data stream paths are blocked.',
       };
     }
+    const devReason = isBlockedDeviceOrUncAdminPath(targetPath);
+    if (devReason) {
+      return {
+        allowed: false,
+        inputPath: targetPath,
+        resolvedPath: targetPath,
+        matchedRule: 'device-or-unc-path',
+        reason: devReason,
+      };
+    }
 
     // Canonicalize configured roots once (handles 8.3 short paths in USERPROFILE/TEMP).
     const canonical = await getCanonical();
@@ -681,10 +714,28 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
     assertPathAllowed,
     async readFile(targetPath: string, encoding: BufferEncoding) {
       const safe = await assertPathAllowed(targetPath, 'read');
+      const st = await fs.lstat(safe);
+      if (st.isSymbolicLink() || (st.isFile() && st.nlink > 1)) {
+        throw new PrivacyViolationError('Refused to read a symlink or hardlinked file.', {
+          inputPath: targetPath,
+          resolvedPath: safe,
+          action: 'read',
+          matchedRule: 'hardlink-or-symlink',
+        });
+      }
       return fs.readFile(safe, { encoding });
     },
     async readFileBuffer(targetPath: string) {
       const safe = await assertPathAllowed(targetPath, 'read');
+      const st = await fs.lstat(safe);
+      if (st.isSymbolicLink() || (st.isFile() && st.nlink > 1)) {
+        throw new PrivacyViolationError('Refused to read a symlink or hardlinked file.', {
+          inputPath: targetPath,
+          resolvedPath: safe,
+          action: 'read',
+          matchedRule: 'hardlink-or-symlink',
+        });
+      }
       return fs.readFile(safe);
     },
     async listDir(targetPath: string) {
@@ -749,6 +800,15 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
     },
     async copyFile(sourcePath: string, destPath: string) {
       const safeSrc = await assertPathAllowed(sourcePath, 'copy');
+      const srcStat = await fs.lstat(safeSrc);
+      if (srcStat.isSymbolicLink() || (srcStat.isFile() && srcStat.nlink > 1)) {
+        throw new PrivacyViolationError('Refused to copy a symlink or hardlinked file.', {
+          inputPath: sourcePath,
+          resolvedPath: safeSrc,
+          action: 'copy',
+          matchedRule: 'hardlink-or-symlink',
+        });
+      }
       const safeDst = await assertPathAllowed(destPath, 'write');
       await fs.copyFile(safeSrc, safeDst);
     },
@@ -883,6 +943,14 @@ export function createPrivacyGuard(options: PrivacyGuardOptions = {}): PrivacyGu
           path: filePath,
           code: 'not-file',
           reason: 'Target is not a regular file.',
+        };
+      }
+      if (targetStat.nlink > 1) {
+        return {
+          deleted: false,
+          path: filePath,
+          code: 'symlink',
+          reason: 'Refused to delete a hardlinked file.',
         };
       }
 
