@@ -1,15 +1,127 @@
 import { app, BrowserWindow, Notification, session } from 'electron';
 import path from 'node:path';
+import { checkElevationStatus } from './elevation';
 import { createRulesStore } from './ops/background/rulesStore';
 import { createAutoBoostWatcher } from './ops/boost/autoBoostWatcher';
 import { createBoostEngine } from './ops/boost/boostEngine';
 import { createSmartSuggestionsWatcher } from './ops/boost/smartSuggestions';
+import { runInternalPowerShell } from './ops/exec';
 import { createJournalStore, migrateLegacyJournal } from './ops/journal';
 import { getDefaultPrivacyGuard } from './ops/privacyGuard';
 import { createSettingsStore } from './ops/settings';
 import { createBoostTray, type BoostTrayController } from './tray';
 import { createMainWindow } from './window';
 import { registerIpcHandlers } from './ipc';
+
+function logDiag(event: string, detail?: Record<string, unknown>): void {
+  const payload = detail ? ` ${JSON.stringify(detail)}` : '';
+  process.stderr.write(`[boostdeck:${event}]${payload}\n`);
+}
+
+async function runStartupSelfTest(win: BrowserWindow): Promise<void> {
+  const failures: string[] = [];
+  if (app.commandLine.hasSwitch('no-sandbox')) {
+    failures.push('no-sandbox switch is active');
+  }
+
+  let finished = false;
+  let timer: NodeJS.Timeout | null = null;
+  const finish = (ok: boolean, info: Record<string, unknown>): void => {
+    if (finished) return;
+    finished = true;
+    if (timer) clearTimeout(timer);
+    const line = JSON.stringify({
+      ok,
+      noSandboxSwitch: app.commandLine.hasSwitch('no-sandbox'),
+      ...info,
+      failures,
+    });
+    if (ok) {
+      process.stdout.write(`STARTUP_SELFTEST_OK ${line}\n`);
+    } else {
+      process.stderr.write(`STARTUP_SELFTEST_FAIL ${line}\n`);
+    }
+    if (!win.isDestroyed()) win.destroy();
+    app.exit(ok ? 0 : 1);
+  };
+
+  timer = setTimeout(() => {
+    failures.push('timeout waiting for renderer load');
+    finish(false, {});
+  }, 15_000);
+
+  const onChildGone = (_event: Electron.Event, details: Electron.Details) => {
+    if (details.reason !== 'clean-exit') {
+      failures.push(`child-process-gone:${details.type}:${details.reason}:${details.exitCode}`);
+    }
+  };
+  app.on('child-process-gone', onChildGone);
+
+  win.webContents.on('render-process-gone', (_event, details) => {
+    failures.push(`render-process-gone:${details.reason}:${details.exitCode}`);
+    finish(false, { reason: details.reason, exitCode: details.exitCode });
+  });
+
+  win.webContents.on('did-fail-load', (_event, code, desc, url, isMainFrame) => {
+    if (isMainFrame) {
+      failures.push(`did-fail-load:${code}:${desc}:${url}`);
+      finish(false, { code, desc, url });
+    }
+  });
+
+  try {
+    await loadRenderer(win);
+    await waitFrames(win, 500);
+    const probe = (await win.webContents.executeJavaScript(
+      `(async () => {
+        const hasApi = typeof window.boostdeck === 'object' && window.boostdeck !== null && typeof window.boostdeck.app?.getVersion === 'function';
+        let version = null;
+        let ipcError = null;
+        if (hasApi) {
+          try {
+            version = await window.boostdeck.app.getVersion();
+          } catch (err) {
+            ipcError = String(err);
+          }
+        }
+        const root = document.getElementById('root');
+        const rootChildren = root ? root.childElementCount : 0;
+        return { hasApi, version, ipcError, rootChildren };
+      })()`,
+      true,
+    )) as {
+      hasApi: boolean;
+      version: string | null;
+      ipcError: string | null;
+      rootChildren: number;
+    };
+
+    const appVersion = app.getVersion();
+    const versionValue =
+      typeof probe.version === 'string'
+        ? probe.version
+        : (probe.version as { version?: string } | null)?.version;
+    const preloadOk = probe.hasApi === true;
+    const ipcOk = versionValue === appVersion && probe.ipcError === null;
+    const rootMounted = probe.rootChildren > 0;
+    if (!preloadOk) failures.push('window.boostdeck missing from sandboxed preload');
+    if (!ipcOk) failures.push(`IPC getVersion failed: ${JSON.stringify(probe.version)}`);
+    if (!rootMounted) failures.push('renderer root element did not mount');
+
+    finish(failures.length === 0, {
+      preloadOk,
+      ipcOk,
+      rootMounted,
+      appVersion,
+      rootChildren: probe.rootChildren,
+    });
+  } catch (err) {
+    failures.push(`load-error:${err instanceof Error ? err.message : String(err)}`);
+    finish(false, {});
+  } finally {
+    app.removeListener('child-process-gone', onChildGone);
+  }
+}
 
 let mainWindow: BrowserWindow | null = null;
 let trayController: BoostTrayController | null = null;
@@ -238,11 +350,61 @@ if (!singleInstanceLock) {
     trayController = null;
   });
 
+  app.on('child-process-gone', (_event, details) => {
+    if (details.reason !== 'clean-exit') {
+      logDiag('child-process-gone', {
+        type: details.type,
+        reason: details.reason,
+        exitCode: details.exitCode,
+        name: details.name,
+      });
+    }
+  });
+
   app.whenReady().then(async () => {
     installCspHeaders();
 
+    const isStartupSelfTest = process.argv.includes('--startup-selftest');
+    const isRestoreAndQuit = process.argv.includes('--restore-and-quit');
+    const skipAutoElevate =
+      process.platform !== 'win32' ||
+      !app.isPackaged ||
+      isStartupSelfTest ||
+      isRestoreAndQuit ||
+      process.env.BOOSTDECK_DRY_RUN === '1' ||
+      process.argv.includes('--no-elevate') ||
+      process.argv.includes('--elevated-attempted');
+
+    // Keep the PE manifest asInvoker so Chromium's sandbox broker can spawn
+    // restricted renderer tokens; self-elevate interactively via ShellExecute "runas".
+    if (!skipAutoElevate) {
+      const elev = await checkElevationStatus().catch(() => ({
+        isAdmin: false,
+        checkedBy: 'unknown' as const,
+      }));
+      if (!elev.isAdmin) {
+        app.releaseSingleInstanceLock();
+        try {
+          const res = await runInternalPowerShell('relaunchSelfElevated', {
+            timeoutMs: 60_000,
+            env: { BOOSTDECK_SELF_EXE: process.execPath },
+          });
+          if (res.stdout.includes('ELEVATE_OK')) {
+            app.exit(0);
+            return;
+          }
+        } catch (err) {
+          logDiag('self-elevate-skipped', {
+            reason: err instanceof Error ? err.message : String(err),
+          });
+          app.requestSingleInstanceLock();
+        }
+      }
+    }
+
     const journal = createJournalStore();
     if (
+      !isStartupSelfTest &&
       process.platform === 'win32' &&
       process.env.BOOSTDECK_DRY_RUN !== '1' &&
       process.env.APPDATA
@@ -264,12 +426,18 @@ if (!singleInstanceLock) {
     registerIpcHandlers(() => mainWindow, { boostEngine, journal, rulesStore, settingsStore });
 
     // Support safe NSIS uninstaller "--restore-and-quit" flow without opening the UI.
-    if (process.argv.includes('--restore-and-quit')) {
+    if (isRestoreAndQuit) {
       try {
         await boostEngine.restoreEverything({ force: false });
       } finally {
         app.exit(0);
       }
+      return;
+    }
+
+    if (isStartupSelfTest) {
+      mainWindow = createMainWindow({ show: false });
+      await runStartupSelfTest(mainWindow);
       return;
     }
 
@@ -368,7 +536,25 @@ if (!singleInstanceLock) {
     suggestions.start();
     smartSuggestionsRef = suggestions;
 
-    await loadRenderer(mainWindow);
+    mainWindow.webContents.on('render-process-gone', (_event, details) => {
+      logDiag('render-process-gone', {
+        reason: details.reason,
+        exitCode: details.exitCode,
+      });
+    });
+    mainWindow.webContents.on('did-fail-load', (_event, code, desc, url, isMainFrame) => {
+      if (isMainFrame) {
+        logDiag('did-fail-load', { code, desc, url });
+      }
+    });
+
+    try {
+      await loadRenderer(mainWindow);
+    } catch (err) {
+      logDiag('load-renderer-failed', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   });
 
   app.on('window-all-closed', () => {

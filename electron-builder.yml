@@ -33,7 +33,11 @@ win:
       arch:
         - x64
   icon: resources/icons/app.ico
-  requestedExecutionLevel: requireAdministrator
+  # Must stay asInvoker: Chromium's sandbox broker spawns child renderers with a
+  # restricted/low-integrity token via CreateProcessAsUserW, which Windows rejects
+  # on a requireAdministrator PE manifest (Renderer process launch-failed / ERR_FAILED).
+  # BoostDeck self-elevates via ShellExecute "runas" at interactive startup instead.
+  requestedExecutionLevel: asInvoker
   artifactName: BoostDeck-Setup-${version}.${ext}
 nsis:
   oneClick: false

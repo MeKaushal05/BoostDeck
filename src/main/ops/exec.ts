@@ -414,6 +414,20 @@ export const INTERNAL_POWERSHELL_SCRIPTS = {
     'Set-Acl -LiteralPath $dir -AclObject $acl',
     'Write-Output "ACL_OK"',
   ].join('\n'),
+  relaunchSelfElevated: [
+    '$ErrorActionPreference = "Stop"',
+    '$exe = $env:BOOSTDECK_SELF_EXE',
+    'if ([string]::IsNullOrWhiteSpace($exe) -or -not $exe.ToLower().EndsWith(".exe")) { throw "Invalid executable path." }',
+    'if ($exe -match \'["\\r\\n\\0]\' -or $exe.Contains("..")) { throw "Executable path contains disallowed characters." }',
+    'if (-not [IO.File]::Exists($exe)) { throw "Executable not found." }',
+    '$resolved = [IO.Path]::GetFullPath($exe)',
+    '$tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd("\\") + "\\"',
+    'if ($resolved.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase)) { throw "Refusing to elevate an executable inside the temp directory." }',
+    '$item = Get-Item -LiteralPath $resolved -ErrorAction Stop',
+    'if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing to elevate a symbolic link or reparse point." }',
+    'Start-Process -FilePath $resolved -ArgumentList "--elevated-attempted" -Verb RunAs | Out-Null',
+    'Write-Output "ELEVATE_OK"',
+  ].join('\n'),
 } as const;
 
 export type InternalPowerShellScriptKey = keyof typeof INTERNAL_POWERSHELL_SCRIPTS;
@@ -448,6 +462,7 @@ const ALLOWED_ENV_KEYS = new Set([
   'BOOSTDECK_LAUNCH_ARGS',
   'BOOSTDECK_IFEO_EXE',
   'BOOSTDECK_DELETE_PARENT_IF_EMPTY',
+  'BOOSTDECK_SELF_EXE',
 ]);
 
 const REG_RESERVED_DEVICE_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
