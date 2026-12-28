@@ -426,11 +426,35 @@ if (!singleInstanceLock) {
     registerIpcHandlers(() => mainWindow, { boostEngine, journal, rulesStore, settingsStore });
 
     // Support safe NSIS uninstaller "--restore-and-quit" flow without opening the UI.
+    // Exit 0 only when Restore everything completed cleanly and no pending journal entries remain.
     if (isRestoreAndQuit) {
+      let exitCode = 1;
       try {
-        await boostEngine.restoreEverything({ force: false });
+        const res = await boostEngine.restoreEverything({ force: false });
+        const remaining = await journal.listPending();
+        if (
+          res.status === 'restored' &&
+          res.conflictCount === 0 &&
+          res.failedCount === 0 &&
+          remaining.length === 0
+        ) {
+          exitCode = 0;
+        } else {
+          exitCode = 2;
+          logDiag('restore-and-quit-incomplete', {
+            status: res.status,
+            conflictCount: res.status === 'restored' ? res.conflictCount : undefined,
+            failedCount: res.status === 'restored' ? res.failedCount : undefined,
+            remainingPending: remaining.length,
+          });
+        }
+      } catch (err) {
+        exitCode = 1;
+        logDiag('restore-and-quit-error', {
+          error: err instanceof Error ? err.message : String(err),
+        });
       } finally {
-        app.exit(0);
+        app.exit(exitCode);
       }
       return;
     }
