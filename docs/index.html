@@ -168,8 +168,8 @@
       </p>
 
       <div class="actions">
-        <a class="btn primary" href="https://github.com/MeKaushal05/BoostDeck/releases/latest">
-          Latest Release (Coming soon)
+        <a class="btn primary" href="https://github.com/MeKaushal05/BoostDeck/releases">
+          Releases (0.1.0 pre-release coming soon)
         </a>
         <a
           class="btn"
@@ -218,10 +218,17 @@
       <section class="card" style="margin-top: 14px">
         <h2>Verify checksum &amp; SmartScreen note</h2>
         <p>
-          Early releases are unsigned, so Windows SmartScreen may warn before launch. Always
-          download from the official GitHub Releases page and verify the SHA-256 checksum:
+          Early releases (starting with the <code>0.1.0</code> pre-release) are unsigned, so Windows
+          SmartScreen may warn before launch. Always download from the official GitHub Releases
+          page, verify the SHA-256 checksum matches <code>SHA256SUMS.txt</code>, and only then click
+          <strong>More info &rarr; Run anyway</strong>:
         </p>
-        <pre>Get-FileHash .\BoostDeck-Setup-0.1.0-dev.exe -Algorithm SHA256</pre>
+        <pre>Get-FileHash .\BoostDeck-Setup-0.1.0.exe -Algorithm SHA256</pre>
+        <p style="margin-top: 10px">
+          To uninstall, use <strong>Windows Settings &rarr; Apps &rarr; Installed apps</strong>. The
+          uninstaller offers <strong>Restore everything</strong> first and keeps external Vault
+          backups untouched.
+        </p>
       </section>
 
       <footer>

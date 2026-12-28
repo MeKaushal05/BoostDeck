@@ -49,13 +49,13 @@ Key points:
 
 1. **Scan**: for each group in `cleaners.json`, check the folder exists and total its size.
 2. **Preview**: list files/folders per ticked group.
-3. **Clean**: delete (or send to Recycle Bin). Before every deletion, the real path is resolved and must sit inside an allowlisted root; otherwise it is refused (guards against path traversal and symlinks).
+3. **Clean**: permanently deletes eligible files (caches are rebuilt automatically). Checks running-app guards and a 7-day triple-timestamp age rule for Windows temp and crash dumps. Before every deletion, the real path is resolved and must sit inside an allowlisted root, pass `privacyGuard.ts`, and not be a symlink, junction, or hardlink; otherwise it is refused.
 4. Show reclaimed space. Nothing runs without the preview step.
 
 ## 4. Library and per-game priority
 
-- Detectors read launcher data: Steam (`libraryfolders.vdf`, `appmanifest_*.acf`), Epic (manifest `.item` files), plus Xbox, EA and Ubisoft detectors, and manual add.
-- Each game has a profile: priority and boost-on-launch.
+- Detectors read launcher data: Steam (`libraryfolders.vdf`, `appmanifest_*.acf`), Epic (manifest `.item` files), Xbox/Microsoft Store (`XboxGames` folders or game-marked manifests), EA App, Ubisoft Connect, Roblox, and GOG Galaxy, plus manual `.exe` add.
+- Each game has a profile: priority, launch options, and pin/hide state. Launch-with-priority starts games at standard user level (via launcher URI or Explorer route, never elevated, never Realtime).
 - Permanent priority writes `CpuPriorityClass` under the game's `PerfOptions` registry key (Image File Execution Options). The exe name is validated first, only `PerfOptions` is ever written, and a "Saved priorities" list lets you remove entries.
 - "Verify files" for Steam games opens `steam://validate/<appid>`.
 
@@ -71,7 +71,7 @@ A catalogue rendered from the tweak metadata. Risky tweaks (reboot, HKLM, networ
 
 ## 7. Vault
 
-Backs up a game's save/config folders to timestamped zips in a folder you choose. Restore shows which files will be overwritten and requires confirmation.
+Backs up a game's save/config folders as plain copied folders plus a per-file SHA-256 `manifest.json` (no ZIP) strictly inside a `BoostDeck Backups` subfolder in a destination you choose. Restore requires picking/confirming the target folder (never trusting the manifest's source path), shows an overwrite preview, verifies checksums, blocks symlink/junction escapes, and creates a pre-restore safety copy by default.
 
 ## 8. Arcade
 
@@ -88,8 +88,8 @@ flowchart LR
   A[Merge to main] --> B[Tag vX.Y.Z]
   B --> C[GitHub Actions on Windows runner]
   C --> D[electron-builder NSIS installer]
-  D --> E[GitHub Release with installer]
-  E --> F[Landing page on GitHub Pages links to latest Release]
+  D --> E[GitHub Release with installer, SHA256SUMS and attestation]
+  E --> F[Releases page on GitHub - 0.x marked pre-release]
 ```
 
 ## 11. Background Manager rules
@@ -116,4 +116,4 @@ Every file read, copy, move or delete goes through `privacyGuard.ts`, which reso
 
 ## 13. Game Fixer
 
-A fix recipe is a small JSON file: a list of steps such as "clear shader cache for this game", "back up then reset config", "verify files", "set run as admin", "disable fullscreen optimizations". The runner executes steps in order, backs up anything it changes, logs each step, and offers to undo.
+A fix recipe is a small JSON file limited strictly to four allowed actions: journaled HKCU compatibility flags (`DISABLEDXMAXIMIZEDWINDOWEDMODE`, `HIGHDPIAWARE` — never `RUNASADMIN`), journaled HKCU GPU preference, clearing that game's own cache folders through Clean's guarded deleter (with preview and confirmation), and opening documented `ms-settings:` links. The runner logs each step and offers to revert journaled changes.

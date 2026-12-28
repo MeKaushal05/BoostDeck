@@ -25,6 +25,13 @@ npm.cmd test
 npm.cmd run build
 ```
 
+To verify the packaged Windows binary with Chromium's sandbox enabled (matching CI):
+
+```powershell
+npx.cmd electron-builder --win dir --publish never
+npm.cmd run verify:packaged
+```
+
 Guidelines:
 
 - Keep TypeScript strict and avoid disabling lint rules unless necessary.

@@ -103,11 +103,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ github.ref_name }}
+          RELEASE_VERSION: ${{ steps.verify_version.outputs.version }}
           INSTALLER_PATH: ${{ steps.checksums.outputs.installer_path }}
           INSTALLER_NAME: ${{ steps.checksums.outputs.installer_name }}
           INSTALLER_SHA256: ${{ steps.checksums.outputs.installer_sha256 }}
         run: |
           $tag = $env:TAG_NAME
+          $version = $env:RELEASE_VERSION
           $name = $env:INSTALLER_NAME
           $hash = $env:INSTALLER_SHA256
           $notes = @"
@@ -133,4 +135,17 @@ jobs:
           BoostDeck focuses on control, cleanup, reversible gaming tweaks, and convenience. Actual FPS gains are often modest or situational depending on background load and RAM pressure.
           "@
           Set-Content -LiteralPath release\RELEASE_NOTES.md -Value $notes -Encoding utf8
-          gh release create $tag "$env:INSTALLER_PATH" "release\SHA256SUMS.txt" --title "BoostDeck $tag" --notes-file "release\RELEASE_NOTES.md"
+          $releaseArgs = @(
+            'release', 'create', $tag,
+            "$env:INSTALLER_PATH",
+            'release\SHA256SUMS.txt',
+            '--title', "BoostDeck $tag",
+            '--notes-file', 'release\RELEASE_NOTES.md'
+          )
+          if ($version.StartsWith('0.')) {
+            $releaseArgs += '--prerelease'
+          }
+          & gh @releaseArgs
+          if ($LASTEXITCODE -ne 0) {
+            throw "gh release create failed with exit code $LASTEXITCODE"
+          }

@@ -12,7 +12,7 @@ A free, open-source, gaming-focused Windows 10/11 utility that lets you see what
 
 ![Boost screen in light theme](docs/images/boost-light.png)
 
-_Screenshots use the built-in sample dataset._
+_Earlier UI preview screenshots using the built-in sample dataset._
 
 ## Features
 
@@ -39,7 +39,7 @@ _Key Windows terms used above:_
 
 ## Download
 
-First release coming soon. When published, installers and SHA-256 checksums will appear on the [GitHub Releases page](https://github.com/MeKaushal05/BoostDeck/releases).
+First pre-release (`0.1.0`) coming soon. When published, installers, `SHA256SUMS.txt`, and build provenance attestations will appear on the [GitHub Releases page](https://github.com/MeKaushal05/BoostDeck/releases).
 
 ## System requirements
 
@@ -49,8 +49,12 @@ First release coming soon. When published, installers and SHA-256 checksums will
 
 ## How to install and uninstall
 
-- **Install:** Download the Windows installer from the [Releases page](https://github.com/MeKaushal05/BoostDeck/releases) once available, verify its SHA-256 checksum against the release notes, and run the installer.
-- **Uninstall:** Remove BoostDeck through **Windows Settings → Apps → Installed apps**. The uninstaller will offer to restore journaled changes first.
+- **Install:** Download `BoostDeck-Setup-<version>.exe` from the [Releases page](https://github.com/MeKaushal05/BoostDeck/releases) once available. Before running it, verify its SHA-256 hash matches `SHA256SUMS.txt` on the release page:
+  ```powershell
+  Get-FileHash .\BoostDeck-Setup-<version>.exe -Algorithm SHA256
+  ```
+  Because early releases are unsigned, SmartScreen may warn; only click **More info → Run anyway** after confirming the checksum matches.
+- **Uninstall:** Remove BoostDeck through **Windows Settings → Apps → Installed apps**. The interactive uninstaller offers **Restore everything** first, then asks (default **No**) whether to remove your roaming `%APPDATA%\BoostDeck` settings and saved data. `%PROGRAMDATA%\BoostDeck` (change journal and session state) is removed only if **Restore everything** just succeeded with no pending entries; otherwise it is kept and BoostDeck tells you why. Silent and update runs skip prompts and keep all data, and external Vault `BoostDeck Backups` folders are never deleted.
 
 ## Safety and privacy summary
 
@@ -72,7 +76,7 @@ Read [`docs/PRIVACY-AND-TRUST.md`](docs/PRIVACY-AND-TRUST.md) and [`docs/TESTING
 ## FAQ
 
 **Why did Windows SmartScreen warn me when opening the installer?**
-Early releases will be unsigned, and apps that modify Windows settings commonly trigger SmartScreen warnings. Before running an unsigned release, download it only from the official [GitHub Releases page](https://github.com/MeKaushal05/BoostDeck/releases) and verify its SHA-256 hash matches the release notes (`Get-FileHash <installer.exe> -Algorithm SHA256`).
+Early releases (starting with the `0.1.0` pre-release) will be unsigned, and apps that modify Windows settings commonly trigger SmartScreen warnings. Before running an unsigned release, download it only from the official [GitHub Releases page](https://github.com/MeKaushal05/BoostDeck/releases), confirm its SHA-256 hash matches `SHA256SUMS.txt` (`Get-FileHash .\BoostDeck-Setup-<version>.exe -Algorithm SHA256`), and optionally verify its provenance attestation with `gh attestation verify .\BoostDeck-Setup-<version>.exe --repo MeKaushal05/BoostDeck`. Only then click **More info → Run anyway**.
 
 **How do I undo changes BoostDeck makes?**
 Every reversible tweak writes its previous value to `%PROGRAMDATA%/BoostDeck/journal.json` (admin-only write ACL when elevated; older `%APPDATA%/BoostDeck/journal.json` files are migrated automatically with strict validation) before changing anything. Use **Restore everything** inside BoostDeck to revert the journal. Explicitly labeled actions that cannot be undone automatically (such as Winsock reset) require a confirmation dialog first. Creating a Windows restore point before editing system settings is still recommended.

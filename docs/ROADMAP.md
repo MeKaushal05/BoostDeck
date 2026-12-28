@@ -1,27 +1,30 @@
 # Roadmap
 
-Planned features grouped by priority. BoostDeck stays free and open source under the MIT license.
+Current capabilities and planned improvements. BoostDeck stays free and open source under the MIT license.
 
 ## Available
 
-- Desktop window shell with custom title bar, dark and light themes, and `Ctrl+K` command palette
-- Live runtime version readout and Administrator / Standard user detection via typed IPC
-- Interactive UI previews for Boost and Background Manager (sample data)
+- **App shell & navigation:** frameless desktop window, dark and light themes, `Ctrl+K` command palette, system tray controls, runtime info, `asInvoker` manifest with one-time UAC self-elevation, and Standard-user fallback
+- **Safety core & privacy guard:** allowlisted `execFile` runner, typed registry and power wrappers, `%PROGRAMDATA%/BoostDeck/journal.json` change journal (with legacy migration), restore point helper, account-mismatch check, and code-level personal-data denylist
+- **Boost & Background Manager:** press-and-hold Boost session ring, checklist, before/after RAM bar, auto-boost watcher, Smart suggestions, live running-app rules, locked system/security/driver/anti-cheat protections, `StartupApproved` toggles, and view-only Windows services
+- **Clean:** allowlisted Windows temp (> 7 days), GPU shader, and launcher leaf-cache cleaner with mandatory preview, running-app guards, and local clean log
+- **Game Library, High Priority & Game Fixer:** read-only detectors for 7 launchers plus manual `.exe` entries, non-elevated priority launches, surgical IFEO `PerfOptions` priority with anti-cheat warnings, and validated HKCU fix recipes
+- **Tweaks & Diagnose:** 7 reversible Windows gaming tweaks, PC health check, live sensor sparklines, editable ping hosts, official server status links, local-only active game connections, DNS flush, and confirmation-gated Winsock reset
+- **Vault & Game Storage:** copy-only plain-folder save backups with per-file SHA-256 manifests inside `BoostDeck Backups`, overwrite-preview restores to a user-picked target, installed game disk usage, and launcher uninstall handoff
+- **Arcade & Discover:** local-only _Clockwork Bench_ mini game and an optional, off-by-default static HTTPS feed (currently empty)
+- **Windows packaging & checks:** per-machine NSIS installer, elevated uninstaller offering **Restore everything** first, Electron fuses, SHA-256 checksums, build provenance attestation, CodeQL, and automated packaged startup self-test
 
 ## Next
 
-- **Safety core & privacy guard:** local change journal, registry and power wrappers, safe command runner, restore point helper, and code-level personal-data denylist
-- **Background Manager:** live running-process list, per-app rules, locked system/security/driver/anti-cheat protections, startup control via `StartupApproved`, and view-only Windows services
-- **Boost:** reversible boost sessions driven by your checklist and saved background rules, tray icon, optional auto-boost, and before/after measurements
-- **Clean:** allowlisted Windows, GPU shader, and launcher cache scanner with mandatory preview before deleting
+- First public `0.1.0` pre-release installer on GitHub Releases
+- Refresh public screenshots to reflect every currently available sidebar page
+- Move renderer loading from `file://` to a custom `app://` protocol so `grantFileProtocolExtraPrivileges` can be disabled
+- Stream large Vault backup files instead of buffering whole files in memory
+- Add real curated entries to the opt-in Discover feed (keeping zero telemetry and no tracking)
 
 ## Later
 
-- **Game Library & High Priority:** multi-launcher detection, per-game profiles, and persistent `PerfOptions` process priority
-- **Game Fixer:** readable JSON repair recipes with automatic config backups
-- **Tweaks & Diagnose:** reversible Windows gaming settings, PC health check, live sensor sparklines, network diagnostics, and local-only active game connections
-- **Vault & Game Storage:** save/config zip backups with overwrite preview, plus installed game disk usage and launcher uninstall links
-- **Arcade & Discover:** local-only mini game and an optional, off-by-default upcoming games view
-- **Packaged release:** Windows NSIS installer (offering Restore on uninstall), automated releases with SHA-256 checksums, and optional future code signing
-
-Additional ideas under consideration: handheld/controller navigation, translations, and safe opt-in service pause lists.
+- Code signing for Windows installers (to remove unsigned SmartScreen warnings)
+- Automated release SBOM attachments
+- Handheld/controller navigation and translations
+- Carefully vetted opt-in service pause lists (always reversible, never touching security or core Windows services)

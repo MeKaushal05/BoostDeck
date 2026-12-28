@@ -16,7 +16,7 @@ Include:
 
 ## Supported versions
 
-BoostDeck is currently in active development (no installer released yet). Security fixes target the latest commit on `main`.
+BoostDeck is currently preparing its first pre-release (`0.1.0`; no installer published yet). Security fixes target the latest commit on `main`.
 
 ## What BoostDeck never touches
 
