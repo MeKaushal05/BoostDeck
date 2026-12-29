@@ -39,7 +39,11 @@ _Key Windows terms used above:_
 
 ## Download
 
-First pre-release (`0.1.0`) coming soon. When published, installers, `SHA256SUMS.txt`, and build provenance attestations will appear on the [GitHub Releases page](https://github.com/MeKaushal05/BoostDeck/releases).
+Download the latest pre-release on the [BoostDeck v0.1.0 release page](https://github.com/MeKaushal05/BoostDeck/releases/tag/v0.1.0):
+
+- Installer: [`BoostDeck-Setup-0.1.0.exe`](https://github.com/MeKaushal05/BoostDeck/releases/download/v0.1.0/BoostDeck-Setup-0.1.0.exe) (Windows 10/11 64-bit, unsigned pre-release)
+- Checksum file: [`SHA256SUMS.txt`](https://github.com/MeKaushal05/BoostDeck/releases/download/v0.1.0/SHA256SUMS.txt)
+- SHA-256: `02c9ab0958f73c57ea3219237b5501e693b281d92814ba8f86d604c0f3591893`
 
 ## System requirements
 
@@ -49,10 +53,11 @@ First pre-release (`0.1.0`) coming soon. When published, installers, `SHA256SUMS
 
 ## How to install and uninstall
 
-- **Install:** Download `BoostDeck-Setup-<version>.exe` from the [Releases page](https://github.com/MeKaushal05/BoostDeck/releases) once available. Before running it, verify its SHA-256 hash matches `SHA256SUMS.txt` on the release page:
+- **Install:** Download [`BoostDeck-Setup-0.1.0.exe`](https://github.com/MeKaushal05/BoostDeck/releases/download/v0.1.0/BoostDeck-Setup-0.1.0.exe) from the [v0.1.0 release page](https://github.com/MeKaushal05/BoostDeck/releases/tag/v0.1.0). Before running it, verify its SHA-256 hash matches `SHA256SUMS.txt`:
   ```powershell
-  Get-FileHash .\BoostDeck-Setup-<version>.exe -Algorithm SHA256
+  Get-FileHash .\BoostDeck-Setup-0.1.0.exe -Algorithm SHA256
   ```
+  Expected hash for `v0.1.0`: `02c9ab0958f73c57ea3219237b5501e693b281d92814ba8f86d604c0f3591893`.
   Because early releases are unsigned, SmartScreen may warn; only click **More info → Run anyway** after confirming the checksum matches.
 - **Uninstall:** Remove BoostDeck through **Windows Settings → Apps → Installed apps**. The interactive uninstaller offers **Restore everything** first, then asks (default **No**) whether to remove your roaming `%APPDATA%\BoostDeck` settings and saved data. `%PROGRAMDATA%\BoostDeck` (change journal and session state) is removed only if **Restore everything** just succeeded with no pending entries; otherwise it is kept and BoostDeck tells you why. Silent and update runs skip prompts and keep all data, and external Vault `BoostDeck Backups` folders are never deleted.
 
@@ -76,7 +81,7 @@ Read [`docs/PRIVACY-AND-TRUST.md`](docs/PRIVACY-AND-TRUST.md) and [`docs/TESTING
 ## FAQ
 
 **Why did Windows SmartScreen warn me when opening the installer?**
-Early releases (starting with the `0.1.0` pre-release) will be unsigned, and apps that modify Windows settings commonly trigger SmartScreen warnings. Before running an unsigned release, download it only from the official [GitHub Releases page](https://github.com/MeKaushal05/BoostDeck/releases), confirm its SHA-256 hash matches `SHA256SUMS.txt` (`Get-FileHash .\BoostDeck-Setup-<version>.exe -Algorithm SHA256`), and optionally verify its provenance attestation with `gh attestation verify .\BoostDeck-Setup-<version>.exe --repo MeKaushal05/BoostDeck`. Only then click **More info → Run anyway**.
+Early releases (starting with the `v0.1.0` pre-release) are unsigned, and apps that modify Windows settings commonly trigger SmartScreen warnings. Before running an unsigned release, download it only from the official [GitHub Releases page](https://github.com/MeKaushal05/BoostDeck/releases/tag/v0.1.0), confirm its SHA-256 hash matches `SHA256SUMS.txt` (`Get-FileHash .\BoostDeck-Setup-0.1.0.exe -Algorithm SHA256`), and optionally verify its provenance attestation with `gh attestation verify .\BoostDeck-Setup-0.1.0.exe --repo MeKaushal05/BoostDeck`. Only then click **More info → Run anyway**.
 
 **How do I undo changes BoostDeck makes?**
 Every reversible tweak writes its previous value to `%PROGRAMDATA%/BoostDeck/journal.json` (admin-only write ACL when elevated; older `%APPDATA%/BoostDeck/journal.json` files are migrated automatically with strict validation) before changing anything. Use **Restore everything** inside BoostDeck to revert the journal. Explicitly labeled actions that cannot be undone automatically (such as Winsock reset) require a confirmation dialog first. Creating a Windows restore point before editing system settings is still recommended.

@@ -168,8 +168,14 @@
       </p>
 
       <div class="actions">
-        <a class="btn primary" href="https://github.com/MeKaushal05/BoostDeck/releases">
-          Releases (0.1.0 pre-release coming soon)
+        <a
+          class="btn primary"
+          href="https://github.com/MeKaushal05/BoostDeck/releases/download/v0.1.0/BoostDeck-Setup-0.1.0.exe"
+        >
+          Download v0.1.0 (pre-release)
+        </a>
+        <a class="btn" href="https://github.com/MeKaushal05/BoostDeck/releases/tag/v0.1.0">
+          Release Notes &amp; Checksums
         </a>
         <a
           class="btn"
@@ -218,12 +224,16 @@
       <section class="card" style="margin-top: 14px">
         <h2>Verify checksum &amp; SmartScreen note</h2>
         <p>
-          Early releases (starting with the <code>0.1.0</code> pre-release) are unsigned, so Windows
-          SmartScreen may warn before launch. Always download from the official GitHub Releases
-          page, verify the SHA-256 checksum matches <code>SHA256SUMS.txt</code>, and only then click
-          <strong>More info &rarr; Run anyway</strong>:
+          Early releases (starting with the <code>v0.1.0</code> pre-release) are unsigned, so
+          Windows SmartScreen may warn before launch. Always download from the official GitHub
+          Releases page, verify the SHA-256 checksum matches <code>SHA256SUMS.txt</code> (for
+          <code>v0.1.0</code>:
+          <code>02c9ab0958f73c57ea3219237b5501e693b281d92814ba8f86d604c0f3591893</code>), and only
+          then click <strong>More info &rarr; Run anyway</strong>:
         </p>
-        <pre>Get-FileHash .\BoostDeck-Setup-0.1.0.exe -Algorithm SHA256</pre>
+        <pre>
+Get-FileHash .\BoostDeck-Setup-0.1.0.exe -Algorithm SHA256
+gh attestation verify .\BoostDeck-Setup-0.1.0.exe --repo MeKaushal05/BoostDeck</pre>
         <p style="margin-top: 10px">
           To uninstall, use <strong>Windows Settings &rarr; Apps &rarr; Installed apps</strong>. The
           uninstaller offers <strong>Restore everything</strong> first and keeps external Vault
