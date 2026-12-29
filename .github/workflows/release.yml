@@ -6,6 +6,7 @@ on:
       - 'v*'
 
 permissions:
+  actions: read
   contents: write
   id-token: write
   attestations: write
@@ -77,8 +78,99 @@ jobs:
       - name: Build production bundles
         run: npm run build
 
-      - name: Package Windows NSIS installer
+      - name: Package Windows NSIS installer (unsigned)
+        if: vars.SIGNING_ENABLED != 'true'
         run: npx electron-builder --win nsis --publish never
+
+      # Two-stage signing (disabled until repository variable SIGNING_ENABLED is set to 'true').
+      # Required repository secret: SIGNPATH_API_TOKEN
+      # Required repository variables: SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG,
+      #   SIGNPATH_SIGNING_POLICY_SLUG, SIGNPATH_INNER_ARTIFACT_CONFIG_SLUG,
+      #   SIGNPATH_INSTALLER_ARTIFACT_CONFIG_SLUG
+      - name: Package unpacked app for signing (Stage 1)
+        if: vars.SIGNING_ENABLED == 'true'
+        run: npx electron-builder --win dir --publish never
+
+      - name: Stage unsigned inner executable (excluding third-party binaries)
+        if: vars.SIGNING_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path signing-stage\inner | Out-Null
+          Copy-Item -LiteralPath release\win-unpacked\BoostDeck.exe -Destination signing-stage\inner\BoostDeck.exe -Force
+
+      - name: Upload unsigned inner executable artifact
+        if: vars.SIGNING_ENABLED == 'true'
+        id: upload_inner
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-inner-binaries
+          path: signing-stage/inner/
+          if-no-files-found: error
+
+      - name: Sign inner executable via SignPath (Stage 1)
+        if: vars.SIGNING_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INNER_ARTIFACT_CONFIG_SLUG }}
+          github-artifact-id: ${{ steps.upload_inner.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-inner
+
+      - name: Replace inner executable and verify startup (sandbox on)
+        if: vars.SIGNING_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $signedExe = Get-ChildItem -Path signed-inner -Recurse -Filter 'BoostDeck.exe' | Select-Object -First 1
+          if (-not $signedExe) { throw "Signed BoostDeck.exe not found in signed-inner/" }
+          $sig = Get-AuthenticodeSignature -LiteralPath $signedExe.FullName
+          if ($sig.Status -ne 'Valid') { throw "Signed BoostDeck.exe signature status is $($sig.Status)" }
+          Copy-Item -LiteralPath $signedExe.FullName -Destination release\win-unpacked\BoostDeck.exe -Force
+          npm run verify:packaged
+
+      # Builds the NSIS installer (and embedded uninstaller) from the Stage 1 directory.
+      # SignPath Artifact Configuration XML for Stage 2 must cover both BoostDeck-Setup-*.exe
+      # and its embedded uninstaller.
+      - name: Package Windows NSIS installer from prepackaged directory (Stage 2)
+        if: vars.SIGNING_ENABLED == 'true'
+        run: npx electron-builder --prepackaged release/win-unpacked --win nsis --publish never
+
+      - name: Upload unsigned NSIS installer artifact
+        if: vars.SIGNING_ENABLED == 'true'
+        id: upload_installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-nsis-installer
+          path: release/BoostDeck-Setup-*.exe
+          if-no-files-found: error
+
+      - name: Sign NSIS installer and embedded uninstaller via SignPath (Stage 2)
+        if: vars.SIGNING_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_ARTIFACT_CONFIG_SLUG }}
+          github-artifact-id: ${{ steps.upload_installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-installer
+
+      - name: Replace NSIS installer with signed artifact and verify signature
+        if: vars.SIGNING_ENABLED == 'true'
+        shell: pwsh
+        run: |
+          $signedInst = Get-ChildItem -Path signed-installer -Recurse -Filter 'BoostDeck-Setup-*.exe' | Select-Object -First 1
+          if (-not $signedInst) { throw "Signed installer not found in signed-installer/" }
+          $sig = Get-AuthenticodeSignature -LiteralPath $signedInst.FullName
+          if ($sig.Status -ne 'Valid') { throw "Signed installer signature status is $($sig.Status)" }
+          $dest = Get-ChildItem -Path release -Filter 'BoostDeck-Setup-*.exe' | Select-Object -First 1
+          if (-not $dest) { throw "Destination installer not found in release/" }
+          Copy-Item -LiteralPath $signedInst.FullName -Destination $dest.FullName -Force
 
       - name: Generate SHA-256 checksums
         id: checksums
@@ -107,33 +199,40 @@ jobs:
           INSTALLER_PATH: ${{ steps.checksums.outputs.installer_path }}
           INSTALLER_NAME: ${{ steps.checksums.outputs.installer_name }}
           INSTALLER_SHA256: ${{ steps.checksums.outputs.installer_sha256 }}
+          SIGNING_ENABLED: ${{ vars.SIGNING_ENABLED }}
         run: |
           $tag = $env:TAG_NAME
           $version = $env:RELEASE_VERSION
           $name = $env:INSTALLER_NAME
           $hash = $env:INSTALLER_SHA256
-          $notes = @"
-          ## BoostDeck $tag
+          if ($env:SIGNING_ENABLED -eq 'true') {
+            $signingNotice = 'Free code signing provided by SignPath.io, certificate by SignPath Foundation. Third-party upstream binaries bundled in the app are not re-signed under BoostDeck''s certificate; see CODE-SIGNING-POLICY.md.'
+          } else {
+            $signingNotice = 'This release is currently unsigned. Windows SmartScreen may show a warning (click **More info -> Run anyway** only after verifying the SHA-256 hash above). When Windows 11 Smart App Control is **On**, Windows blocks unsigned installers and unsigned files inside them with no bypass; we do not recommend turning Smart App Control off to install BoostDeck. Free open-source code signing is being applied for.'
+          }
+          $notes = @'
+          ## BoostDeck __TAG__
 
           ### Downloads & SHA-256 Checksum
 
           | File | SHA-256 |
           | --- | --- |
-          | ``$name`` | ``$hash`` |
+          | `__NAME__` | `__HASH__` |
 
           Verify on Windows PowerShell:
-          ````powershell
-          Get-FileHash .\$name -Algorithm SHA256
-          ````
+          ```powershell
+          Get-FileHash .\__NAME__ -Algorithm SHA256
+          ```
 
-          ### Windows SmartScreen Notice (Unsigned Installer)
+          ### Windows Protection Prompts
 
-          Early releases are unsigned. Windows SmartScreen may show a warning before launch. Only download BoostDeck from the official GitHub Releases page, verify the SHA-256 hash above, and check the attached build provenance attestation.
+          __SIGNING_NOTICE__
 
           ### Honest Expectations
 
           BoostDeck focuses on control, cleanup, reversible gaming tweaks, and convenience. Actual FPS gains are often modest or situational depending on background load and RAM pressure.
-          "@
+          '@
+          $notes = $notes.Replace('__TAG__', $tag).Replace('__NAME__', $name).Replace('__HASH__', $hash).Replace('__SIGNING_NOTICE__', $signingNotice)
           Set-Content -LiteralPath release\RELEASE_NOTES.md -Value $notes -Encoding utf8
           $releaseArgs = @(
             'release', 'create', $tag,

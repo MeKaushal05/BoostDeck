@@ -58,8 +58,17 @@ Download the latest pre-release on the [BoostDeck v0.1.0 release page](https://g
   Get-FileHash .\BoostDeck-Setup-0.1.0.exe -Algorithm SHA256
   ```
   Expected hash for `v0.1.0`: `02c9ab0958f73c57ea3219237b5501e693b281d92814ba8f86d604c0f3591893`.
-  Because early releases are unsigned, SmartScreen may warn; only click **More info → Run anyway** after confirming the checksum matches.
+  See **Windows protection prompts** below before running an unsigned installer.
 - **Uninstall:** Remove BoostDeck through **Windows Settings → Apps → Installed apps**. The interactive uninstaller offers **Restore everything** first, then asks (default **No**) whether to remove your roaming `%APPDATA%\BoostDeck` settings and saved data. `%PROGRAMDATA%\BoostDeck` (change journal and session state) is removed only if **Restore everything** just succeeded with no pending entries; otherwise it is kept and BoostDeck tells you why. Silent and update runs skip prompts and keep all data, and external Vault `BoostDeck Backups` folders are never deleted.
+
+## Windows protection prompts
+
+The `v0.1.0` installer is **not code-signed yet**. Free open-source code signing (via SignPath Foundation) is being applied for. No release date for signed builds is promised.
+
+- **Microsoft Defender SmartScreen:** Windows may warn when opening an unsigned or newly released installer. Only after downloading from the official GitHub Releases page and confirming the SHA-256 hash matches `SHA256SUMS.txt` (and optionally running `gh attestation verify .\BoostDeck-Setup-0.1.0.exe --repo MeKaushal05/BoostDeck`), click **More info → Run anyway**.
+- **Smart App Control (Windows 11):** When Smart App Control is **On**, Windows blocks unsigned installers and unsigned files inside them, with **no bypass** (the file Properties **Unblock** checkbox does not bypass Smart App Control). **We do not recommend turning Smart App Control off to install BoostDeck.**
+
+See [`CODE-SIGNING-POLICY.md`](CODE-SIGNING-POLICY.md) for the signing scope, team roles, and privacy statement.
 
 ## Safety and privacy summary
 
@@ -81,7 +90,7 @@ Read [`docs/PRIVACY-AND-TRUST.md`](docs/PRIVACY-AND-TRUST.md) and [`docs/TESTING
 ## FAQ
 
 **Why did Windows SmartScreen warn me when opening the installer?**
-Early releases (starting with the `v0.1.0` pre-release) are unsigned, and apps that modify Windows settings commonly trigger SmartScreen warnings. Before running an unsigned release, download it only from the official [GitHub Releases page](https://github.com/MeKaushal05/BoostDeck/releases/tag/v0.1.0), confirm its SHA-256 hash matches `SHA256SUMS.txt` (`Get-FileHash .\BoostDeck-Setup-0.1.0.exe -Algorithm SHA256`), and optionally verify its provenance attestation with `gh attestation verify .\BoostDeck-Setup-0.1.0.exe --repo MeKaushal05/BoostDeck`. Only then click **More info → Run anyway**.
+The `v0.1.0` installer is not code-signed yet, and apps that modify Windows settings commonly trigger SmartScreen warnings. See **Windows protection prompts** above: verify `SHA256SUMS.txt` first (and optionally `gh attestation verify`), and note that when Smart App Control is **On** it blocks unsigned installers with no bypass. We do not recommend turning Smart App Control off to install BoostDeck.
 
 **How do I undo changes BoostDeck makes?**
 Every reversible tweak writes its previous value to `%PROGRAMDATA%/BoostDeck/journal.json` (admin-only write ACL when elevated; older `%APPDATA%/BoostDeck/journal.json` files are migrated automatically with strict validation) before changing anything. Use **Restore everything** inside BoostDeck to revert the journal. Explicitly labeled actions that cannot be undone automatically (such as Winsock reset) require a confirmation dialog first. Creating a Windows restore point before editing system settings is still recommended.
@@ -93,6 +102,7 @@ Often no. Gains depend on how much RAM pressure and background CPU load your PC 
 
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — local setup, checks, and how to submit a pull request
 - [`SECURITY.md`](SECURITY.md) — private vulnerability reporting and data boundaries
+- [`CODE-SIGNING-POLICY.md`](CODE-SIGNING-POLICY.md) — code signing scope, team roles, and privacy statement
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — planned features (`Next` and `Later`)
 - [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) — architecture overview
 - [`CHANGELOG.md`](CHANGELOG.md) — user-facing changes

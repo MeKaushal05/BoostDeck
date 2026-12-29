@@ -222,22 +222,38 @@
       </section>
 
       <section class="card" style="margin-top: 14px">
-        <h2>Verify checksum &amp; SmartScreen note</h2>
+        <h2>Windows protection prompts</h2>
         <p>
-          Early releases (starting with the <code>v0.1.0</code> pre-release) are unsigned, so
-          Windows SmartScreen may warn before launch. Always download from the official GitHub
-          Releases page, verify the SHA-256 checksum matches <code>SHA256SUMS.txt</code> (for
-          <code>v0.1.0</code>:
-          <code>02c9ab0958f73c57ea3219237b5501e693b281d92814ba8f86d604c0f3591893</code>), and only
-          then click <strong>More info &rarr; Run anyway</strong>:
+          The <code>v0.1.0</code> installer is <strong>not code-signed yet</strong>. Free
+          open-source code signing (via SignPath Foundation) is being applied for, with no date
+          promised.
+        </p>
+        <p style="margin-top: 10px">
+          <strong>SmartScreen:</strong> Windows may warn when launching an unsigned installer. Only
+          after downloading from the official GitHub Releases page and confirming the SHA-256 hash
+          matches <code>SHA256SUMS.txt</code> (for <code>v0.1.0</code>:
+          <code>02c9ab0958f73c57ea3219237b5501e693b281d92814ba8f86d604c0f3591893</code>), click
+          <strong>More info &rarr; Run anyway</strong>:
         </p>
         <pre>
 Get-FileHash .\BoostDeck-Setup-0.1.0.exe -Algorithm SHA256
 gh attestation verify .\BoostDeck-Setup-0.1.0.exe --repo MeKaushal05/BoostDeck</pre>
         <p style="margin-top: 10px">
+          <strong>Smart App Control:</strong> When Smart App Control is <strong>On</strong>, Windows
+          11 blocks unsigned installers and unsigned files inside them, with no bypass (the
+          Properties <strong>Unblock</strong> checkbox does not bypass it). We do not recommend
+          turning Smart App Control off to install BoostDeck.
+        </p>
+        <p style="margin-top: 10px">
           To uninstall, use <strong>Windows Settings &rarr; Apps &rarr; Installed apps</strong>. The
           uninstaller offers <strong>Restore everything</strong> first and keeps external Vault
-          backups untouched.
+          backups untouched. See
+          <a
+            href="https://github.com/MeKaushal05/BoostDeck/blob/main/CODE-SIGNING-POLICY.md"
+            style="color: var(--text)"
+            >CODE-SIGNING-POLICY.md</a
+          >
+          for details.
         </p>
       </section>
 
