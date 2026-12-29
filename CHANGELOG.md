@@ -2,7 +2,7 @@
 
 All notable user-facing changes to BoostDeck will be documented here.
 
-## 0.1.0 — 2026-12-28 (pre-release)
+## 0.1.0 — 2026-12-29 (pre-release)
 
 First public pre-release of BoostDeck.
 
