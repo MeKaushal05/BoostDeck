@@ -116,6 +116,8 @@ function checkBinariesAndSignatures(rootDir) {
     throw new Error(`No .exe or .dll files found in ${rootDir}`);
   }
   const psScript = [
+    '$ErrorActionPreference = "Stop"',
+    'Import-Module Microsoft.PowerShell.Security -ErrorAction Stop',
     '$paths = @($env:BOOSTDECK_CHECK_FILES -split "\\r?\\n" | Where-Object { $_ })',
     '$out = foreach ($p in $paths) {',
     '  $s = Get-AuthenticodeSignature -LiteralPath $p',
@@ -123,13 +125,17 @@ function checkBinariesAndSignatures(rootDir) {
     '}',
     'ConvertTo-Json -InputObject @($out) -Compress',
   ].join('\n');
+  // Clear PSModulePath inherited from PowerShell 7 (pwsh) so Windows PowerShell 5.1
+  // loads its own Microsoft.PowerShell.Security module cleanly on CI runners.
+  const childEnv = { ...process.env, BOOSTDECK_CHECK_FILES: files.join('\n') };
+  delete childEnv.PSModulePath;
   const raw = execFileSync(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-Command', psScript],
     {
       encoding: 'utf8',
       windowsHide: true,
-      env: { ...process.env, BOOSTDECK_CHECK_FILES: files.join('\n') },
+      env: childEnv,
     },
   );
   const rows = JSON.parse(raw);
