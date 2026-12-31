@@ -1,3 +1,8 @@
+!macro customInstall
+  ; Defense in depth: BoostDeck does not use electron-builder's elevate.exe helper.
+  Delete "$INSTDIR\resources\elevate.exe"
+!macroend
+
 !macro customUnInit
   ; Skip all prompts during app updates and in silent mode (/S).
   ; Silent uninstall and updates always keep user data and ProgramData rollback state.

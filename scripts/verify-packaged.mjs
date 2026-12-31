@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import console from 'node:console';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -7,7 +7,21 @@ import path from 'node:path';
 import process from 'node:process';
 import { clearTimeout, setTimeout } from 'node:timers';
 
-const EXE_PATH = path.resolve(process.cwd(), 'release', 'win-unpacked', 'BoostDeck.exe');
+const UNPACKED_DIR = path.resolve(process.cwd(), 'release', 'win-unpacked');
+const EXE_PATH = path.join(UNPACKED_DIR, 'BoostDeck.exe');
+
+// Explicit allowlist of unmodified upstream binaries bundled by Electron that are
+// currently unsigned. Any other unsigned .exe or .dll fails verification.
+const ALLOWED_UNSIGNED_FILES = new Set([
+  'boostdeck_wer.dll',
+  'dxcompiler.dll',
+  'ffmpeg.dll',
+  'vk_swiftshader.dll',
+  'vulkan-1.dll',
+]);
+if (process.env.SIGNING_ENABLED !== 'true') {
+  ALLOWED_UNSIGNED_FILES.add('boostdeck.exe');
+}
 
 const EXPECTED_FUSES = {
   RunAsNode: 'DISABLED',
@@ -80,6 +94,68 @@ function runExe(args, extraEnv = {}, timeoutMs = 25_000) {
   });
 }
 
+function listPeFiles(rootDir) {
+  const results = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (/\.(exe|dll)$/i.test(entry.name)) {
+        results.push(full);
+      }
+    }
+  };
+  walk(rootDir);
+  return results.sort();
+}
+
+function checkBinariesAndSignatures(rootDir) {
+  const files = listPeFiles(rootDir);
+  if (files.length === 0) {
+    throw new Error(`No .exe or .dll files found in ${rootDir}`);
+  }
+  const psScript = [
+    '$paths = @($env:BOOSTDECK_CHECK_FILES -split "\\r?\\n" | Where-Object { $_ })',
+    '$out = foreach ($p in $paths) {',
+    '  $s = Get-AuthenticodeSignature -LiteralPath $p',
+    '  [PSCustomObject]@{ path = $p; status = [string]$s.Status; signer = if ($s.SignerCertificate) { [string]$s.SignerCertificate.Subject } else { "" } }',
+    '}',
+    'ConvertTo-Json -InputObject @($out) -Compress',
+  ].join('\n');
+  const raw = execFileSync(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', psScript],
+    {
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, BOOSTDECK_CHECK_FILES: files.join('\n') },
+    },
+  );
+  const rows = JSON.parse(raw);
+  const unexpected = [];
+  console.log('Packaged .exe/.dll signature inventory:');
+  for (const row of rows) {
+    const rel = path.relative(rootDir, row.path).replace(/\\/g, '/');
+    const relLower = rel.toLowerCase();
+    const signerLabel = row.signer || '<none>';
+    console.log(`  - ${rel} | ${row.status} | ${signerLabel}`);
+    if (relLower === 'resources/elevate.exe' || path.basename(relLower) === 'elevate.exe') {
+      unexpected.push(`${rel} (unused elevate.exe must not be packaged)`);
+      continue;
+    }
+    if (row.status !== 'Valid' && !ALLOWED_UNSIGNED_FILES.has(relLower)) {
+      unexpected.push(`${rel} (status=${row.status}, not in unsigned allowlist)`);
+    }
+  }
+  if (unexpected.length > 0) {
+    throw new Error(
+      `Unexpected packaged binaries:\n${unexpected.map((u) => `  - ${u}`).join('\n')}`,
+    );
+  }
+  console.log(`Binary signature allowlist OK (${rows.length} files checked).`);
+}
+
 async function main() {
   if (process.platform !== 'win32') {
     console.log('verify:packaged skipped on non-Windows platform.');
@@ -88,6 +164,9 @@ async function main() {
   if (!fs.existsSync(EXE_PATH)) {
     throw new Error(`Packaged binary not found: ${EXE_PATH}`);
   }
+
+  // 0. Audit every packaged .exe and .dll against the unsigned allowlist and forbid elevate.exe.
+  checkBinariesAndSignatures(UNPACKED_DIR);
 
   // 1. Verify Electron fuses match exact expected configuration.
   const { version, fuses, buf } = readFuses(EXE_PATH);

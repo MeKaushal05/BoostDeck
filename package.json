@@ -33,7 +33,8 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "dist:win": "npm run build && electron-builder --win nsis --publish never",
+    "dist:dir": "npm run build && node scripts/build-win.mjs --target dir",
+    "dist:win": "npm run build && node scripts/build-win.mjs --target nsis",
     "verify:packaged": "node scripts/verify-packaged.mjs",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",

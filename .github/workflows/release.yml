@@ -80,7 +80,7 @@ jobs:
 
       - name: Package Windows NSIS installer (unsigned)
         if: vars.SIGNING_ENABLED != 'true'
-        run: npx electron-builder --win nsis --publish never
+        run: node scripts/build-win.mjs --target nsis
 
       # Two-stage signing (disabled until repository variable SIGNING_ENABLED is set to 'true').
       # Required repository secret: SIGNPATH_API_TOKEN
@@ -89,7 +89,7 @@ jobs:
       #   SIGNPATH_INSTALLER_ARTIFACT_CONFIG_SLUG
       - name: Package unpacked app for signing (Stage 1)
         if: vars.SIGNING_ENABLED == 'true'
-        run: npx electron-builder --win dir --publish never
+        run: node scripts/build-win.mjs --target dir
 
       - name: Stage unsigned inner executable (excluding third-party binaries)
         if: vars.SIGNING_ENABLED == 'true'
@@ -123,6 +123,8 @@ jobs:
       - name: Replace inner executable and verify startup (sandbox on)
         if: vars.SIGNING_ENABLED == 'true'
         shell: pwsh
+        env:
+          SIGNING_ENABLED: ${{ vars.SIGNING_ENABLED }}
         run: |
           $signedExe = Get-ChildItem -Path signed-inner -Recurse -Filter 'BoostDeck.exe' | Select-Object -First 1
           if (-not $signedExe) { throw "Signed BoostDeck.exe not found in signed-inner/" }
@@ -136,7 +138,7 @@ jobs:
       # and its embedded uninstaller.
       - name: Package Windows NSIS installer from prepackaged directory (Stage 2)
         if: vars.SIGNING_ENABLED == 'true'
-        run: npx electron-builder --prepackaged release/win-unpacked --win nsis --publish never
+        run: node scripts/build-win.mjs --target nsis --prepackaged release/win-unpacked
 
       - name: Upload unsigned NSIS installer artifact
         if: vars.SIGNING_ENABLED == 'true'

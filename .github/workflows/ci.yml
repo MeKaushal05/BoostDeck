@@ -51,7 +51,7 @@ jobs:
         run: npm run build
 
       - name: Package unpacked app (Windows)
-        run: npx electron-builder --win dir --publish never
+        run: node scripts/build-win.mjs --target dir
 
       - name: Verify packaged startup (sandbox on)
         run: npm run verify:packaged
